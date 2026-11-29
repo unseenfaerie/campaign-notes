@@ -74,6 +74,7 @@ async function renderDetail(section, overrides = {}, existingAliases = [], relat
             if (relatedSetup) {
                 editor.relatedSections.value = relatedSetup.sections
                 editor.relationSchemas.value = relatedSetup.schemas
+                if (relatedSetup.collapsed) editor.setArticlesExpanded(false)
             }
             if (section) editor.startEdit(section)
             return editor
@@ -147,22 +148,55 @@ test('toggles a related record from its heading without intercepting controls or
     }
     globalThis.Element = TestElement
     try {
-        editor.toggleRecordFromHeading({ target: new TestElement() }, 'characters', record, key)
+        editor.toggleRecordFromHeading({ target: new TestElement() }, record, key)
         assert.equal(editor.isRecordCollapsed(key), true)
-        editor.toggleRecordFromHeading({ target: new TestElement(true) }, 'characters', record, key)
+        editor.toggleRecordFromHeading({ target: new TestElement(true) }, record, key)
         assert.equal(editor.isRecordCollapsed(key), true)
-        editor.toggleRecordFromHeading({ target: new TestElement() }, 'characters', { locked: true }, key)
-        editor.toggleRecordFromHeading({ target: new TestElement() }, 'spells', record, key)
+        editor.toggleRecordFromHeading({ target: new TestElement() }, { locked: true }, key)
         assert.equal(editor.isRecordCollapsed(key), true)
         editor.editingEntitySection.value = 'core'
-        editor.toggleRecordFromHeading({ target: new TestElement() }, 'characters', record, key)
+        editor.toggleRecordFromHeading({ target: new TestElement() }, record, key)
         assert.equal(editor.isRecordCollapsed(key), true)
         editor.editingEntitySection.value = null
-        editor.toggleRecordFromHeading({ target: new TestElement() }, 'characters', record, key)
+        editor.toggleRecordFromHeading({ target: new TestElement() }, record, key)
         assert.equal(editor.isRecordCollapsed(key), false)
     } finally {
         globalThis.Element = originalElement
     }
+})
+
+test('shows simple related entity descriptions and allows individual collapse', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const place = { id: 'town', name: 'Town', short_description: 'A *quiet* town', relationship: { relationAnchorIndex: 0 } }
+    const spell = { id: 'spark', name: 'Spark', description: 'A magical spark', relationship: { relationAnchorIndex: 0 } }
+    const locked = { id: 'hidden', name: 'Hidden', short_description: 'Secret description', locked: true }
+    const relationship = { id: 'guild', name: 'Guild', short_description: 'Not relation metadata', relationship: { relationAnchorIndex: 0 } }
+    const setup = {
+        sections: {
+            outgoing: [['places', [place, locked]], ['spells', [spell]], ['organizations', [relationship]]],
+            incoming: [],
+        },
+        schemas: [
+            { relatedRoute: 'places', relatedEntityLabel: 'Places', kind: 'simple', fields: [] },
+            { relatedRoute: 'spells', relatedEntityLabel: 'Spells', kind: 'simple', fields: [] },
+            { relatedRoute: 'organizations', relatedEntityLabel: 'Organizations', kind: 'relationship', fields: [] },
+        ],
+    }
+    const { html, editor } = await renderDetail(null, {}, [], setup)
+    assert.match(html, /aria-label="Collapse details".*?Town.*?A .*?<strong>.*?quiet.*?<\/strong>.*? town/s)
+    assert.match(html, /aria-label="Collapse details".*?Spark.*?A magical spark/s)
+    assert.doesNotMatch(html, /Secret description|Not relation metadata/)
+
+    const placeKey = editor.recordKey('outgoing', 'places', place, 0)
+    editor.toggleRecordCollapse(placeKey)
+    assert.equal(editor.isRecordCollapsed(placeKey), true)
+    editor.toggleRecordCollapse(placeKey)
+    assert.equal(editor.isRecordCollapsed(placeKey), false)
+
+    const collapsed = await renderDetail(null, {}, [], { ...setup, collapsed: true })
+    assert.match(collapsed.html, /aria-label="Expand details".*?Town/s)
+    assert.doesNotMatch(collapsed.html, /quiet|A magical spark/)
 })
 
 test('shows long exposition as expanded article sections while keeping short description in the overview', async () => {
@@ -215,8 +249,9 @@ test('expands and collapses all exposition sections and related records', async 
     editor.setArticlesExpanded(false)
     assert.ok(sections.every((section) => !section.open))
     const allyKey = editor.recordKey('outgoing', 'characters', ally, 0)
+    const simpleKey = editor.recordKey('outgoing', 'spells', simple, 0)
     const rivalKey = editor.recordKey('incoming', 'characters', rival, 0)
-    assert.deepEqual([...editor.collapsedRecordKeys.value], [allyKey, rivalKey])
+    assert.deepEqual([...editor.collapsedRecordKeys.value], [allyKey, simpleKey, rivalKey])
     editor.toggleRecordCollapse(allyKey)
     assert.equal(editor.isRecordCollapsed(allyKey), false)
     editor.setArticlesExpanded(true)

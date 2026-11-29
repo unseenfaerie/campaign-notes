@@ -451,17 +451,17 @@ function isSimpleRelation(relatedRoute: string): boolean {
   return findRelationSchema(relatedRoute)?.kind === 'simple'
 }
 
+function simpleRelationDescription(relatedRoute: string, record: DomainEntity): string {
+  const value = record[relatedRoute === 'spells' ? 'description' : 'short_description']
+  return typeof value === 'string' ? value : ''
+}
+
 function isRelationshipKind(relatedRoute: string): boolean {
   return findRelationSchema(relatedRoute)?.kind === 'relationship'
 }
 
 function isHistoryKind(relatedRoute: string): boolean {
   return findRelationSchema(relatedRoute)?.kind === 'history'
-}
-
-// Simple relations only ever show a title/link, so there's nothing to collapse.
-function hasCollapsibleRecordBody(relatedRoute: string): boolean {
-  return !isSimpleRelation(relatedRoute)
 }
 
 const collapsedRecordKeys = ref<Set<string>>(new Set())
@@ -495,9 +495,9 @@ function toggleRecordCollapse(key: string) {
   }
 }
 
-function toggleRecordFromHeading(event: MouseEvent, relatedRoute: string, record: DomainEntity, key: string) {
+function toggleRecordFromHeading(event: MouseEvent, record: DomainEntity, key: string) {
   if (
-    isEditing.value || record.locked || !hasCollapsibleRecordBody(relatedRoute) ||
+    isEditing.value || record.locked ||
     !(event.target instanceof Element) || event.target.closest('a, button, input, select, textarea, label')
   ) {
     return
@@ -513,9 +513,7 @@ function setArticlesExpanded(expanded: boolean) {
   collapsedRecordKeys.value = expanded ? new Set() : new Set(
     relatedSectionGroups.value.flatMap((group) =>
       group.sections.flatMap(([route, records]) =>
-        hasCollapsibleRecordBody(route)
-          ? records.flatMap((record, index) => record.locked ? [] : [recordKey(group.key, route, record, index)])
-          : []
+        records.flatMap((record, index) => record.locked ? [] : [recordKey(group.key, route, record, index)])
       )
     )
   )
@@ -1440,13 +1438,13 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           <article v-for="(record, index) in records" :key="recordKey(group.key, relatedRoute, record, index)" class="related-record">
             <div
               class="section-heading-row related-record-heading"
-              :class="{ 'is-collapsible': hasCollapsibleRecordBody(relatedRoute) && !record.locked && !isEditing }"
-              @click="toggleRecordFromHeading($event, relatedRoute, record, recordKey(group.key, relatedRoute, record, index))"
+              :class="{ 'is-collapsible': !record.locked && !isEditing }"
+              @click="toggleRecordFromHeading($event, record, recordKey(group.key, relatedRoute, record, index))"
             >
               <div class="inline-edit-heading">
                 <h4>
                   <button
-                    v-if="hasCollapsibleRecordBody(relatedRoute) && !record.locked"
+                    v-if="!record.locked"
                     type="button"
                     class="record-collapse-toggle"
                     :class="{ 'is-expanded': !isRecordCollapsed(recordKey(group.key, relatedRoute, record, index)) }"
@@ -1533,8 +1531,14 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
               </div>
             </div>
             <div
-              v-if="!record.locked && (!hasCollapsibleRecordBody(relatedRoute) || !isRecordCollapsed(recordKey(group.key, relatedRoute, record, index)))"
+              v-if="!record.locked && !isRecordCollapsed(recordKey(group.key, relatedRoute, record, index))"
             >
+            <p
+              v-if="isSimpleRelation(relatedRoute) && simpleRelationDescription(relatedRoute, record)"
+              class="entity-short-description"
+            >
+              <LinkifiedText :text="simpleRelationDescription(relatedRoute, record)" />
+            </p>
             <form
               v-if="editingRelationKey === recordKey(group.key, relatedRoute, record, index)"
               class="entity-form"
