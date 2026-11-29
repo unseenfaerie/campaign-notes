@@ -1,6 +1,27 @@
 import { strict as assert } from 'node:assert'
-import { test } from 'node:test'
-import { directionOptions, splitRelatedSections } from '../src/utils/relationDirection.ts'
+import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+
+let server
+let directionOptions
+let splitRelatedSections
+
+before(async () => {
+    server = await createServer({
+        root: fileURLToPath(new URL('..', import.meta.url)),
+        cacheDir: 'node_modules/.vite-relation-direction-test',
+        server: { middlewareMode: true, hmr: false },
+        appType: 'custom',
+    })
+    const relationDirection = await server.ssrLoadModule('/src/utils/relationDirection.ts')
+    directionOptions = relationDirection.directionOptions
+    splitRelatedSections = relationDirection.splitRelatedSections
+})
+
+after(async () => {
+    await server?.close()
+})
 
 test('direction choices map outgoing and incoming relative to either member', () => {
     assert.deepEqual(directionOptions(0), [

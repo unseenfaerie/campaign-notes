@@ -282,8 +282,8 @@ a:hover {
 
 .entity-facts {
     float: right;
-    min-width: 260px;
-    max-width: 320px;
+    width: 320px;
+    max-width: 100%;
     margin: 0 0 0.8rem 1.75rem;
     border: 1px solid #000;
     padding: 0.75rem 0.9rem;
@@ -368,10 +368,7 @@ a:hover {
 }
 
 .related-edit-lock {
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
+    display: contents;
 }
 
 .inline-editor-fields {
@@ -386,36 +383,6 @@ a:hover {
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-}
-
-.related-section-heading-row {
-    justify-content: flex-start;
-}
-
-.related-section-add-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.6rem;
-    height: 1.6rem;
-    padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    background: var(--paper);
-    color: var(--ink-900);
-    font: inherit;
-    font-size: 1rem;
-    line-height: 1;
-    cursor: pointer;
-    transform: translateY(-0.15rem);
-}
-
-.related-section-add-button:hover {
-    background: var(--paper-soft);
-}
-
-.related-section-add-button:disabled {
-    cursor: not-allowed;
 }
 
 .row-actions-end {
@@ -619,6 +586,68 @@ a:hover {
     margin-top: 1rem;
 }
 
+.entity-detail-actions,
+.article-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.detail-article-section.collapsible {
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    background: transparent;
+}
+
+.detail-article-section > summary {
+    padding: 0 0 0.3rem;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    background: transparent;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+}
+
+.related-section-add-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--paper);
+    color: var(--ink-900);
+    font: 1rem var(--font-body);
+    cursor: pointer;
+}
+
+.related-section-add-button:hover {
+    background: var(--paper-soft);
+}
+
+.related-section-add-button:disabled {
+    cursor: not-allowed;
+}
+
+.detail-article-section .collapsible-heading::before {
+    content: '▸';
+    display: inline-block;
+    font-size: 0.8rem;
+    transition: transform 0.15s ease;
+}
+
+.detail-article-section[open] .collapsible-heading::before {
+    transform: rotate(90deg);
+}
+
+.detail-article-section > .collapsible-body {
+    padding: 0;
+}
+
 .section-count {
     font-family: var(--font-body);
     font-size: 0.92rem;
@@ -634,7 +663,6 @@ a:hover {
 .related-record {
     margin: 0;
     padding: 0.7rem 0;
-    border-bottom: 1px solid var(--line-soft);
 }
 
 .add-relation-form {
@@ -643,8 +671,14 @@ a:hover {
     border-bottom: 1px solid var(--line-soft);
 }
 
-.related-record:last-child {
-    border-bottom: none;
+.related-record-heading {
+    padding-bottom: 0.3rem;
+    margin-bottom: 0.5rem;
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.related-record-heading.is-collapsible {
+    cursor: pointer;
 }
 
 .related-record h4 {

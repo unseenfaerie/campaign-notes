@@ -61,7 +61,7 @@ after(async () => {
     await server?.close()
 })
 
-async function renderDetail(section, overrides = {}, existingAliases = []) {
+async function renderDetail(section, overrides = {}, existingAliases = [], relatedSetup = null) {
     let editor
     const component = {
         ...EntityDetailView,
@@ -71,13 +71,18 @@ async function renderDetail(section, overrides = {}, existingAliases = []) {
             editor.fullData.value = { entity: { ...entity, ...overrides }, related: {} }
             editor.entitySchema.value = { name: 'Character', label: 'Characters', fields }
             editor.aliases.value = existingAliases
+            if (relatedSetup) {
+                editor.relatedSections.value = relatedSetup.sections
+                editor.relationSchemas.value = relatedSetup.schemas
+                if (relatedSetup.collapsed) editor.setArticlesExpanded(false)
+            }
             if (section) editor.startEdit(section)
             return editor
         },
     }
     const router = createRouter({
         history: createMemoryHistory(),
-        routes: [{ path: '/characters/hero', component, props: { entityRoute: 'characters', id: 'hero' } }],
+        routes: [{ path: '/:entityRoute/:id', name: 'entity-detail', component, props: true }],
     })
     const app = createSSRApp({ render: () => h(RouterView) })
     app.use(router)
@@ -87,15 +92,193 @@ async function renderDetail(section, overrides = {}, existingAliases = []) {
     return { html, editor }
 }
 
+test('renders flat related type sections and keeps incoming relations distinct', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const schema = (route, label) => ({
+        relatedRoute: route, relatedEntityLabel: label, kind: 'relationship', fields: [],
+    })
+    const record = (id, name) => ({
+        id, name, relationship: { visibility_direction: 'both', relationAnchorIndex: 0 },
+    })
+    const { html, editor } = await renderDetail(null, {}, [], {
+        sections: {
+            outgoing: [['characters', [record('ally', 'Ally')]], ['organizations', [record('guild', 'Guild')]]],
+            incoming: [['characters', [record('rival', 'Rival')]]],
+        },
+        schemas: [schema('characters', 'Characters'), schema('organizations', 'Organizations'), schema('places', 'Places')],
+    })
+    assert.match(html, /class="collapsible article-section detail-article-section related-entity-section"[^>]*>.*Related Characters/s)
+    assert.match(html, /class="entity-overview entity-detail-overview">.*?class="entity-facts".*?class="entity-detail-content">.*?class="entity-short-description".*?Related Characters/s)
+    assert.match(html, /Related Organizations/)
+    assert.match(html, /Related Characters \(Incoming\)/)
+    assert.doesNotMatch(html, />Related Data<|>Incoming Related Data</)
+    const sectionTags = [...html.matchAll(/<details class="collapsible article-section detail-article-section related-entity-section"[^>]*>/g)]
+    assert.equal(sectionTags.length, 3)
+    assert.ok(sectionTags.every(([tag]) => /\sopen(?:\s|>)/.test(tag)))
+    assert.ok(html.indexOf('New Related Entity') > html.indexOf('Related Characters (Incoming)'))
+    assert.match(html, /Related Characters<\/span><span class="badge">1<\/span>.*?<button[^>]*aria-label="Add related Characters"[^>]*aria-expanded="false"[^>]*>\s*\+\s*<\/button>/)
+    assert.equal((html.match(/class="related-section-add-button"/g) || []).length, 2)
+    assert.match(html, /class="is-collapsible section-heading-row related-record-heading".*aria-label="Collapse details".*Ally/s)
+    editor.toggleAddForm('characters')
+    assert.equal(editor.openAddFormRoute.value, 'characters')
+    editor.toggleAddForm('characters')
+    assert.equal(editor.openAddFormRoute.value, null)
+    const key = editor.recordKey('outgoing', 'characters', record('ally', 'Ally'), 0)
+    editor.toggleRecordCollapse(key)
+    assert.equal(editor.isRecordCollapsed(key), true)
+})
+
+test('toggles a related record from its heading without intercepting controls or locked records', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const record = { id: 'ally', name: 'Ally', relationship: { relationAnchorIndex: 0 } }
+    const { editor } = await renderDetail(null, {}, [], {
+        sections: { outgoing: [['characters', [record]]], incoming: [] },
+        schemas: [
+            { relatedRoute: 'characters', relatedEntityLabel: 'Characters', kind: 'relationship', fields: [] },
+            { relatedRoute: 'spells', relatedEntityLabel: 'Spells', kind: 'simple', fields: [] },
+        ],
+    })
+    const key = editor.recordKey('outgoing', 'characters', record, 0)
+    const originalElement = globalThis.Element
+    class TestElement {
+        constructor(interactive = false) { this.interactive = interactive }
+        closest() { return this.interactive ? this : null }
+    }
+    globalThis.Element = TestElement
+    try {
+        editor.toggleRecordFromHeading({ target: new TestElement() }, record, key)
+        assert.equal(editor.isRecordCollapsed(key), true)
+        editor.toggleRecordFromHeading({ target: new TestElement(true) }, record, key)
+        assert.equal(editor.isRecordCollapsed(key), true)
+        editor.toggleRecordFromHeading({ target: new TestElement() }, { locked: true }, key)
+        assert.equal(editor.isRecordCollapsed(key), true)
+        editor.editingEntitySection.value = 'core'
+        editor.toggleRecordFromHeading({ target: new TestElement() }, record, key)
+        assert.equal(editor.isRecordCollapsed(key), true)
+        editor.editingEntitySection.value = null
+        editor.toggleRecordFromHeading({ target: new TestElement() }, record, key)
+        assert.equal(editor.isRecordCollapsed(key), false)
+    } finally {
+        globalThis.Element = originalElement
+    }
+})
+
+test('shows simple related entity descriptions and allows individual collapse', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const place = { id: 'town', name: 'Town', short_description: 'A *quiet* town', relationship: { relationAnchorIndex: 0 } }
+    const spell = { id: 'spark', name: 'Spark', description: 'A magical spark', relationship: { relationAnchorIndex: 0 } }
+    const locked = { id: 'hidden', name: 'Hidden', short_description: 'Secret description', locked: true }
+    const relationship = { id: 'guild', name: 'Guild', short_description: 'Not relation metadata', relationship: { relationAnchorIndex: 0 } }
+    const setup = {
+        sections: {
+            outgoing: [['places', [place, locked]], ['spells', [spell]], ['organizations', [relationship]]],
+            incoming: [],
+        },
+        schemas: [
+            { relatedRoute: 'places', relatedEntityLabel: 'Places', kind: 'simple', fields: [] },
+            { relatedRoute: 'spells', relatedEntityLabel: 'Spells', kind: 'simple', fields: [] },
+            { relatedRoute: 'organizations', relatedEntityLabel: 'Organizations', kind: 'relationship', fields: [] },
+        ],
+    }
+    const { html, editor } = await renderDetail(null, {}, [], setup)
+    assert.match(html, /aria-label="Collapse details".*?Town.*?A .*?<strong>.*?quiet.*?<\/strong>.*? town/s)
+    assert.match(html, /aria-label="Collapse details".*?Spark.*?A magical spark/s)
+    assert.doesNotMatch(html, /Secret description|Not relation metadata/)
+
+    const placeKey = editor.recordKey('outgoing', 'places', place, 0)
+    editor.toggleRecordCollapse(placeKey)
+    assert.equal(editor.isRecordCollapsed(placeKey), true)
+    editor.toggleRecordCollapse(placeKey)
+    assert.equal(editor.isRecordCollapsed(placeKey), false)
+
+    const collapsed = await renderDetail(null, {}, [], { ...setup, collapsed: true })
+    assert.match(collapsed.html, /aria-label="Expand details".*?Town/s)
+    assert.doesNotMatch(collapsed.html, /quiet|A magical spark/)
+})
+
+test('shows long exposition as expanded article sections while keeping short description in the overview', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const values = { long_explanation: 'A longer story', secret_dm_notes: 'DM secret' }
+    const { html } = await renderDetail(null, values)
+    assert.match(html, /class="entity-short-description"[^>]*>.*?A hero/s)
+    assert.match(html, /class="entity-detail-content">.*?class="entity-short-description".*?Long Explanation/s)
+    assert.match(html, /<details class="collapsible article-section detail-article-section" open><summary><span class="collapsible-heading">Long Explanation<\/span><\/summary>.*?A longer story/s)
+    assert.match(html, /<summary><span class="collapsible-heading">Secret Dm Notes<\/span><\/summary>.*?DM secret/s)
+    assert.doesNotMatch(html, /<summary><span class="collapsible-heading">Short Description/)
+
+    const editing = await renderDetail('exposition', values)
+    assert.match(editing.html, /id="edit-field-long_explanation"/)
+    assert.doesNotMatch(editing.html, /<summary><span class="collapsible-heading">Long Explanation/)
+
+    role = 'player'
+    await auth.login('user', 'password')
+    const player = await renderDetail(null, values)
+    assert.match(player.html, /Long Explanation/)
+    assert.doesNotMatch(player.html, /DM secret|Secret Dm Notes/)
+})
+
+test('expands and collapses all exposition sections and related records', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const ally = { id: 'ally', name: 'Ally', relationship: { relationAnchorIndex: 0 } }
+    const rival = { id: 'rival', name: 'Rival', relationship: { relationAnchorIndex: 1 } }
+    const locked = { locked: true }
+    const simple = { id: 'spell', name: 'Spell' }
+    const { html, editor } = await renderDetail(null, { long_explanation: 'Story' }, [], {
+        sections: {
+            outgoing: [['characters', [ally, locked]], ['spells', [simple]]],
+            incoming: [['characters', [rival]]],
+        },
+        schemas: [
+            { relatedRoute: 'characters', relatedEntityLabel: 'Characters', kind: 'relationship', fields: [] },
+            { relatedRoute: 'spells', relatedEntityLabel: 'Spells', kind: 'simple', fields: [] },
+        ],
+    })
+    assert.match(html, /<header.*?aria-label="Article display".*?Expand all.*?Collapse all.*?Delete.*?<\/header>.*?A hero.*?Long Explanation.*?Related Characters/s)
+    const sections = [{ open: true }, { open: true }, { open: false }]
+    editor.entityDetailContent.value = {
+        querySelectorAll: (selector) => {
+            assert.equal(selector, 'details.detail-article-section')
+            return sections
+        },
+    }
+    editor.setArticlesExpanded(false)
+    assert.ok(sections.every((section) => !section.open))
+    const allyKey = editor.recordKey('outgoing', 'characters', ally, 0)
+    const simpleKey = editor.recordKey('outgoing', 'spells', simple, 0)
+    const rivalKey = editor.recordKey('incoming', 'characters', rival, 0)
+    assert.deepEqual([...editor.collapsedRecordKeys.value], [allyKey, simpleKey, rivalKey])
+    editor.toggleRecordCollapse(allyKey)
+    assert.equal(editor.isRecordCollapsed(allyKey), false)
+    editor.setArticlesExpanded(true)
+    assert.ok(sections.every((section) => section.open))
+    assert.equal(editor.collapsedRecordKeys.value.size, 0)
+
+    const empty = await renderDetail()
+    assert.doesNotMatch(empty.html, /aria-label="Article display"/)
+    const lockedEntity = await renderDetail(null, { locked: true, long_explanation: 'Story' })
+    assert.doesNotMatch(lockedEntity.html, /aria-label="Article display"/)
+    role = 'player'
+    await auth.login('user', 'password')
+    const player = await renderDetail(null, { long_explanation: 'Story' })
+    assert.match(player.html, /<header.*?aria-label="Article display".*?<\/header>/s)
+    assert.doesNotMatch(player.html, /<header.*?>\s*Delete\s*<\/button>.*?<\/header>/s)
+})
+
 test('places the editor beside the name even without additional exposition and hides it for locked entities', async () => {
     role = 'dm'
     await auth.login('user', 'password')
     const { html } = await renderDetail(null, {}, [{ id: 1, alias: 'The Lantern' }])
-    assert.match(html, /<h1>Hero<\/h1>.*A\.K\.A The Lantern.*<button[^>]*aria-label="Edit name and exposition"/)
+    assert.match(html, /<div class="inline-edit-heading entity-name-row"><h1>Hero<\/h1><button[^>]*aria-label="Edit name and exposition"/)
+    assert.match(html, /<p class="aliases-list"><em>A\.K\.A The Lantern<\/em><\/p>/)
     assert.doesNotMatch(html, /<h3>Exposition<\/h3>/)
     assert.doesNotMatch(html, />\s*Add Alias\s*</)
     const noAliases = await renderDetail()
-    assert.match(noAliases.html, /<h1>Hero<\/h1>.*<button[^>]*aria-label="Edit name and exposition"/)
+    assert.match(noAliases.html, /<div class="inline-edit-heading entity-name-row"><h1>Hero<\/h1><button[^>]*aria-label="Edit name and exposition"/)
     const locked = await renderDetail(null, { locked: true })
     assert.doesNotMatch(locked.html, /Edit name and exposition/)
 })

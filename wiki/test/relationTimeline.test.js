@@ -36,7 +36,8 @@ function renderTimeline(timeline, editable) {
 
 test('shows an empty timeline heading only when it can be edited', async () => {
     const editable = await renderTimeline([], true)
-    assert.match(editable, /<h4>Timeline<\/h4>\s*<button[^>]*class="inline-edit-button"[^>]*aria-label="Add timeline"/)
+    assert.match(editable, /<h4 class="timeline-heading-spacer" aria-hidden="true">\s*<\/h4>\s*<button[^>]*class="inline-edit-button"[^>]*aria-label="Add timeline"/)
+    assert.doesNotMatch(editable, />Timeline</)
     assert.doesNotMatch(editable, /<ol|No timeline entries/)
 
     const readOnly = await renderTimeline([], false)
@@ -110,10 +111,26 @@ test('players submit reordered timelines as proposals while DMs save directly', 
 test('shows populated timelines to readers and offers editing to DMs', async () => {
     const entries = [{ id: 'one', description: 'Met in town', date: null }]
     const readOnly = await renderTimeline(entries, false)
-    assert.match(readOnly, /<h4>Timeline<\/h4>/)
+    assert.match(readOnly, /<h4 class="timeline-heading-spacer" aria-hidden="true">\s*<\/h4>/)
     assert.match(readOnly, /Met in town/)
-    assert.doesNotMatch(readOnly, /Edit timeline/)
-    assert.match(await renderTimeline(entries, true), /<h4>Timeline<\/h4>\s*<button[^>]*class="inline-edit-button"[^>]*aria-label="Edit timeline"/)
+    assert.doesNotMatch(readOnly, />Timeline</)
+    const editable = await renderTimeline(entries, true)
+    assert.match(editable, /class="(?:relation-timeline-list is-editable|is-editable relation-timeline-list)" role="list" tabindex="0" aria-label="Timeline entries; activate to edit"/)
+    assert.doesNotMatch(editable, /aria-label="Edit timeline"/)
+})
+
+test('clicking the timeline starts timeline editing', async () => {
+    const app = renderer.createApp({ ...RelationTimeline, render: () => null }, {
+        entityRoute: 'characters', entityId: 'hero', relatedRoute: 'places', relatedId: 'town',
+        timeline: [{ id: 'one', description: 'Met in town', date: null }],
+        editable: true, isAdmin: true, dateSystem: null,
+    })
+    app.provide(ssrContextKey, { modules: new Set() })
+    const editor = app.mount({ children: [] }).$.setupState
+    const timeline = {}
+    editor.startEditingFromTimeline({ target: timeline, currentTarget: timeline })
+    assert.equal(editor.editing, true)
+    app.unmount()
 })
 
 test('renders dated and undated entries in timeline order', async () => {
