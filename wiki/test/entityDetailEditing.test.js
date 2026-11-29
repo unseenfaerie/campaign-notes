@@ -61,7 +61,7 @@ after(async () => {
     await server?.close()
 })
 
-async function renderDetail(section, overrides = {}, existingAliases = []) {
+async function renderDetail(section, overrides = {}, existingAliases = [], relatedSetup = null) {
     let editor
     const component = {
         ...EntityDetailView,
@@ -71,13 +71,17 @@ async function renderDetail(section, overrides = {}, existingAliases = []) {
             editor.fullData.value = { entity: { ...entity, ...overrides }, related: {} }
             editor.entitySchema.value = { name: 'Character', label: 'Characters', fields }
             editor.aliases.value = existingAliases
+            if (relatedSetup) {
+                editor.relatedSections.value = relatedSetup.sections
+                editor.relationSchemas.value = relatedSetup.schemas
+            }
             if (section) editor.startEdit(section)
             return editor
         },
     }
     const router = createRouter({
         history: createMemoryHistory(),
-        routes: [{ path: '/characters/hero', component, props: { entityRoute: 'characters', id: 'hero' } }],
+        routes: [{ path: '/:entityRoute/:id', name: 'entity-detail', component, props: true }],
     })
     const app = createSSRApp({ render: () => h(RouterView) })
     app.use(router)
@@ -86,6 +90,42 @@ async function renderDetail(section, overrides = {}, existingAliases = []) {
     const html = await renderToString(app)
     return { html, editor }
 }
+
+test('renders flat related type sections and keeps incoming relations distinct', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const schema = (route, label) => ({
+        relatedRoute: route, relatedEntityLabel: label, kind: 'relationship', fields: [],
+    })
+    const record = (id, name) => ({
+        id, name, relationship: { visibility_direction: 'both', relationAnchorIndex: 0 },
+    })
+    const { html, editor } = await renderDetail(null, {}, [], {
+        sections: {
+            outgoing: [['characters', [record('ally', 'Ally')]], ['organizations', [record('guild', 'Guild')]]],
+            incoming: [['characters', [record('rival', 'Rival')]]],
+        },
+        schemas: [schema('characters', 'Characters'), schema('organizations', 'Organizations'), schema('places', 'Places')],
+    })
+    assert.match(html, /class="collapsible article-section related-entity-section"[^>]*>.*Related Characters/s)
+    assert.match(html, /Related Organizations/)
+    assert.match(html, /Related Characters \(Incoming\)/)
+    assert.doesNotMatch(html, />Related Data<|>Incoming Related Data</)
+    const sectionTags = [...html.matchAll(/<details class="collapsible article-section related-entity-section"[^>]*>/g)]
+    assert.equal(sectionTags.length, 3)
+    assert.ok(sectionTags.every(([tag]) => /\sopen(?:\s|>)/.test(tag)))
+    assert.ok(html.indexOf('New Related Entity') > html.indexOf('Related Characters (Incoming)'))
+    assert.match(html, /Related Characters<\/span><span class="badge">1<\/span>.*?<button[^>]*aria-label="Add related Characters"[^>]*aria-expanded="false"[^>]*>\s*\+\s*<\/button>/)
+    assert.equal((html.match(/class="related-section-add-button"/g) || []).length, 2)
+    assert.match(html, /class="section-heading-row related-record-heading".*aria-label="Collapse details".*Ally/s)
+    editor.toggleAddForm('characters')
+    assert.equal(editor.openAddFormRoute.value, 'characters')
+    editor.toggleAddForm('characters')
+    assert.equal(editor.openAddFormRoute.value, null)
+    const key = editor.recordKey('outgoing', 'characters', record('ally', 'Ally'), 0)
+    editor.toggleRecordCollapse(key)
+    assert.equal(editor.isRecordCollapsed(key), true)
+})
 
 test('places the editor beside the name even without additional exposition and hides it for locked entities', async () => {
     role = 'dm'

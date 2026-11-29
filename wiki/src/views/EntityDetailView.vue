@@ -193,9 +193,9 @@ const entityFactsFields = computed(() =>
 )
 
 const relatedSectionGroups = computed(() => [
-  { key: 'outgoing', title: 'Related Data', sections: relatedSections.value.outgoing },
+  { key: 'outgoing', sections: relatedSections.value.outgoing },
   ...(auth.isAdmin.value
-    ? [{ key: 'incoming', title: 'Incoming Related Data', sections: relatedSections.value.incoming }]
+    ? [{ key: 'incoming', sections: relatedSections.value.incoming }]
     : []),
 ])
 
@@ -1354,49 +1354,26 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
       <fieldset class="related-edit-lock" :disabled="isEditing">
       <p v-if="directionError" class="status-card error" role="alert">{{ directionError }}</p>
       <template v-for="group in relatedSectionGroups" :key="group.key">
-      <div
-        v-if="
-          group.sections.length > 0 ||
-          (group.key === 'outgoing' && auth.isAdmin.value && missingRelationSections.length > 0)
-        "
-        class="section-heading-row related-section-heading-row"
-      >
-        <h3>{{ group.title }}</h3>
-        <button
-          v-if="group.key === 'outgoing' && auth.isAdmin.value && missingRelationSections.length > 0 && !showingNewRelatedPicker"
-          type="button"
-          class="related-section-add-button"
-          aria-label="New Related Entity"
-          title="New Related Entity"
-          :disabled="directionSavingKey !== null"
-          @click="showingNewRelatedPicker = true"
-        >
-          +
-        </button>
-      </div>
-
-      <section v-if="group.key === 'outgoing' && auth.isAdmin.value && missingRelationSections.length > 0 && showingNewRelatedPicker" class="article-section">
-        <AddRelatedEntityForm
-          :entity-route="entityRoute"
-          :id="id"
-          :options="missingRelationSections"
-          @created="onRelationCreated"
-          @cancel="showingNewRelatedPicker = false"
-        />
-      </section>
-
       <CollapseSection
         v-for="[relatedRoute, records] in group.sections"
         :key="relatedRoute"
         :ref="(instance) => group.key === 'outgoing' && setCollapseSectionRef(relatedRoute, instance)"
-        class="article-section"
-        :title="titleCaseLabel(relatedEntityLabel(relatedRoute))"
+        class="article-section related-entity-section"
+        :title="`Related ${titleCaseLabel(relatedEntityLabel(relatedRoute))}${group.key === 'incoming' ? ' (Incoming)' : ''}`"
         :count="records.length"
-        :initially-open="false"
+        :initially-open="true"
       >
         <template v-if="auth.isAdmin.value && group.key === 'outgoing'" #header-actions>
-          <button type="button" class="secondary-button" :disabled="directionSavingKey !== null" @click="toggleAddForm(relatedRoute)">
-            {{ openAddFormRoute === relatedRoute ? 'Cancel' : 'New' }}
+          <button
+            type="button"
+            class="related-section-add-button"
+            :aria-label="`${openAddFormRoute === relatedRoute ? 'Cancel adding' : 'Add related'} ${relatedEntityLabel(relatedRoute)}`"
+            :title="`${openAddFormRoute === relatedRoute ? 'Cancel adding' : 'Add related'} ${relatedEntityLabel(relatedRoute)}`"
+            :aria-expanded="openAddFormRoute === relatedRoute"
+            :disabled="directionSavingKey !== null"
+            @click="toggleAddForm(relatedRoute)"
+          >
+            +
           </button>
         </template>
 
@@ -1412,7 +1389,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           />
 
           <article v-for="(record, index) in records" :key="recordKey(group.key, relatedRoute, record, index)" class="related-record">
-            <div class="section-heading-row">
+            <div class="section-heading-row related-record-heading">
               <div class="inline-edit-heading">
                 <h4>
                   <button
@@ -1825,6 +1802,25 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
       </CollapseSection>
 
       </template>
+      <button
+        v-if="auth.isAdmin.value && missingRelationSections.length > 0 && !showingNewRelatedPicker"
+        type="button"
+        class="secondary-button article-section"
+        :disabled="directionSavingKey !== null"
+        @click="showingNewRelatedPicker = true"
+      >
+        New Related Entity
+      </button>
+
+      <section v-if="auth.isAdmin.value && missingRelationSections.length > 0 && showingNewRelatedPicker" class="article-section">
+        <AddRelatedEntityForm
+          :entity-route="entityRoute"
+          :id="id"
+          :options="missingRelationSections"
+          @created="onRelationCreated"
+          @cancel="showingNewRelatedPicker = false"
+        />
+      </section>
       </fieldset>
       </template>
     </article>

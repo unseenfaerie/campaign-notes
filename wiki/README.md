@@ -22,7 +22,8 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
   proposed fields to their accepted values withdraws the proposal.
 - DMs can add or remove aliases in the name editor. Alias changes are saved
   with the form; if a save partially fails, already saved changes are retained.
-- Collapsible relation sections with support for simple and metadata-bearing connections.
+- Flat, collapsible Related sections for each entity type, expanded by default, with
+  support for simple and metadata-bearing connections.
 - Relation details and timelines use pencil controls next to their headings for editing.
   On devices with a mouse, heading pencils appear when hovering over the heading
   or focusing its controls; they remain visible on touch devices.
@@ -40,8 +41,8 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
 - DMs can create and manage relations from either member's detail page, including incoming
   relations, and set visibility direction for other connection types.
   New relations default to outward from the current page.
-- Detail pages group outgoing and bidirectional connections under Outgoing Related Data. DMs see
-  incoming-only connections separately under Incoming Related Data; players see only outgoing
+- Detail pages group outgoing and bidirectional connections by related entity type. DMs see
+  incoming-only connections in separate sections marked Incoming; players see only outgoing
   connections.
 
 ## Environment
