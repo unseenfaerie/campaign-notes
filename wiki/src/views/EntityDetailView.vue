@@ -27,7 +27,8 @@ import {
   revokeProposal,
   getAliases,
   createAlias,
-  routeToEntityType,
+  deleteAlias,
+  type Alias,
   type DomainEntity,
   type PendingProposal,
 } from '../services/domainService'
@@ -77,11 +78,10 @@ const originalEditValues = ref<Record<string, any>>({})
 const saving = ref(false)
 const saveError = ref('')
 
-const aliases = ref<DomainEntity[]>([])
-const showAddAliasForm = ref(false)
+const aliases = ref<Alias[]>([])
+const draftAliases = ref<Array<{ id: number | null; alias: string }>>([])
 const newAliasValue = ref('')
-const aliasFormError = ref('')
-const aliasSaving = ref(false)
+const aliasInputError = ref('')
 
 const relationSchemas = ref<RelationFormSchema[]>([])
 const entitySchema = ref<EntitySchema | null>(null)
@@ -104,7 +104,7 @@ const directionError = ref('')
 const directionDisabled = computed(() =>
   directionSavingKey.value !== null || isEditing.value || editingRelationKey.value !== null ||
   editingHistoryKey.value !== null || openAddFormRoute.value !== null ||
-  showingNewRelatedPicker.value || showAddAliasForm.value || deleteModalOpen.value ||
+  showingNewRelatedPicker.value || deleteModalOpen.value ||
   proposalActionBusy.value
 )
 
@@ -148,6 +148,14 @@ const entityDisplayData = computed(() => withoutIdField(effectiveEntity.value))
 
 const entityExpositoryFields = computed(() =>
   expositoryFieldEntries(effectiveEntity.value, entitySchema.value?.fields)
+)
+
+const entityShortDescriptionFields = computed(() =>
+  entityExpositoryFields.value.filter((field) => field.name === 'short_description')
+)
+
+const entityExpositionFields = computed(() =>
+  entityExpositoryFields.value.filter((field) => field.name !== 'short_description')
 )
 
 const entityFactsData = computed(() =>
@@ -298,16 +306,16 @@ async function loadDetail(options: { silent?: boolean } = {}) {
   showingNewRelatedPicker.value = false
   editingRelationKey.value = null
   editingHistoryKey.value = null
-  showAddAliasForm.value = false
+  draftAliases.value = []
   newAliasValue.value = ''
-  aliasFormError.value = ''
+  aliasInputError.value = ''
 
   try {
     const [full, schema, relations, fetchedAliases, fetchedDateSystem] = await Promise.all([
       getEntityFull(props.entityRoute, props.id),
       getEntitySchema(props.entityRoute),
       getRelationSchemas(props.entityRoute),
-      getAliases(routeToEntityType(props.entityRoute), props.id),
+      getAliases(props.entityRoute, props.id),
       getDateSystem(),
     ])
     const sections = splitRelatedSections(full.related || {}, auth.isAdmin.value)
@@ -902,10 +910,14 @@ function canEditEntityField(field: EntityFieldSchema): boolean {
     (!proposal || (!auth.isAdmin.value && isProposalAuthor(proposal)))
 }
 
+function isEntityExpositionField(field: EntityFieldSchema): boolean {
+  return field.name === 'name' || Boolean(field.expository)
+}
+
 const entityEditorBusy = computed(() =>
   directionSavingKey.value !== null || editingRelationKey.value !== null ||
   editingHistoryKey.value !== null || openAddFormRoute.value !== null ||
-  showingNewRelatedPicker.value || showAddAliasForm.value || deleteModalOpen.value ||
+  showingNewRelatedPicker.value || deleteModalOpen.value ||
   proposalActionBusy.value
 )
 
@@ -919,13 +931,16 @@ function startEdit(section: 'core' | 'exposition') {
   }
 
   editFields.value = schema.fields.filter((field) =>
-    canEditEntityField(field) && (section === 'core' ? !field.expository : field.expository)
+    canEditEntityField(field) && (section === 'exposition' ? isEntityExpositionField(field) : !isEntityExpositionField(field))
   )
   if (editFields.value.length === 0) return
   const proposed = entityPendingProposal.value
   const editRecord = proposed ? { ...entity, ...proposed.proposedChanges } : entity
   editValues.value = fieldValuesFromRecord(editFields.value, editRecord)
   originalEditValues.value = { ...editValues.value }
+  draftAliases.value = aliases.value.map(({ id, alias }) => ({ id, alias }))
+  newAliasValue.value = ''
+  aliasInputError.value = ''
 
   editingEntitySection.value = section
 }
@@ -933,6 +948,24 @@ function startEdit(section: 'core' | 'exposition') {
 function cancelEdit() {
   editingEntitySection.value = null
   saveError.value = ''
+  newAliasValue.value = ''
+  aliasInputError.value = ''
+}
+
+function addDraftAlias(): boolean {
+  const alias = newAliasValue.value.trim()
+  if (!alias) {
+    aliasInputError.value = 'Enter an alias.'
+    return false
+  }
+  if (draftAliases.value.some((entry) => entry.alias === alias)) {
+    aliasInputError.value = 'This alias is already listed.'
+    return false
+  }
+  draftAliases.value.push({ id: null, alias })
+  newAliasValue.value = ''
+  aliasInputError.value = ''
+  return true
 }
 
 function buildEditPayload(): Record<string, unknown> {
@@ -953,49 +986,78 @@ function buildEditPayload(): Record<string, unknown> {
 
 async function saveEdit() {
   saveError.value = ''
+  if (editingEntitySection.value === 'exposition' && auth.isAdmin.value && newAliasValue.value.trim() && !addDraftAlias()) return
   saving.value = true
+  let savedChanges = false
 
   try {
     const payload = buildEditPayload()
-    if (Object.keys(payload).length === 0) {
-      cancelEdit()
-      return
-    }
-    if (auth.isAdmin.value) {
-      const updated = await updateEntity(props.entityRoute, props.id, payload)
-      if (fullData.value) {
-        fullData.value.entity = { ...fullData.value.entity, ...updated }
+    if (Object.keys(payload).length > 0) {
+      if (auth.isAdmin.value) {
+        const updated = await updateEntity(props.entityRoute, props.id, payload)
+        if (fullData.value) {
+          fullData.value.entity = { ...fullData.value.entity, ...updated }
+        }
+        if ('name' in payload) refreshMentionTargets()
+      } else {
+        const pending = entityPendingProposal.value
+        const proposal = pending
+          ? await amendEntityProposal(props.entityRoute, props.id, pending.id, payload)
+          : await proposeEntityEdit(props.entityRoute, props.id, payload)
+        if (fullData.value) {
+          fullData.value.entity = { ...fullData.value.entity, pendingProposal: proposal }
+        }
+        setViewMode('entity', 'proposed')
       }
-    } else {
-      const pending = entityPendingProposal.value
-      const proposal = pending
-        ? await amendEntityProposal(props.entityRoute, props.id, pending.id, payload)
-        : await proposeEntityEdit(props.entityRoute, props.id, payload)
-      if (fullData.value) {
-        fullData.value.entity = { ...fullData.value.entity, pendingProposal: proposal }
-      }
-      setViewMode('entity', 'proposed')
+      originalEditValues.value = { ...editValues.value }
+      savedChanges = true
     }
-    editingEntitySection.value = null
+
+    if (editingEntitySection.value === 'exposition' && auth.isAdmin.value) {
+      const entity = fullData.value?.entity
+      const schema = entitySchema.value
+      if (!entity || !schema) throw new Error('Entity data is not loaded.')
+      for (const alias of [...aliases.value]) {
+        if (!draftAliases.value.some((entry) => entry.id === alias.id)) {
+          await deleteAlias(String(alias.id))
+          aliases.value = aliases.value.filter((entry) => entry.id !== alias.id)
+          refreshMentionTargets()
+          savedChanges = true
+        }
+      }
+      for (const alias of draftAliases.value) {
+        if (alias.id === null) {
+          const created = await createAlias(schema.name.toLowerCase(), props.id, alias.alias, Boolean(entity.is_public))
+          alias.id = created.id
+          aliases.value.push(created)
+          refreshMentionTargets()
+          savedChanges = true
+        }
+      }
+    }
+    cancelEdit()
   } catch (error) {
-    if (error instanceof ApiError || error instanceof Error) {
-      saveError.value = error.message
-    } else {
-      saveError.value = 'Could not save changes.'
-    }
+    const message = error instanceof Error ? error.message : 'Could not save changes.'
+    saveError.value = savedChanges ? `Some changes were saved. Remaining changes were not saved: ${message}` : message
   } finally {
     saving.value = false
   }
 }
 
 const canEditEntityCore = computed(() =>
-  (entitySchema.value?.fields || []).some((field) => !field.expository && canEditEntityField(field))
+  (entitySchema.value?.fields || []).some((field) => !isEntityExpositionField(field) && canEditEntityField(field))
 )
 const canEditEntityExposition = computed(() =>
-  (entitySchema.value?.fields || []).some((field) => field.expository && canEditEntityField(field))
+  (entitySchema.value?.fields || []).some((field) => isEntityExpositionField(field) && canEditEntityField(field))
 )
 const entityEditDirty = computed(() =>
-  isEditing.value && JSON.stringify(editValues.value) !== JSON.stringify(originalEditValues.value)
+  isEditing.value && (
+    JSON.stringify(editValues.value) !== JSON.stringify(originalEditValues.value) ||
+    (editingEntitySection.value === 'exposition' && auth.isAdmin.value && (
+      Boolean(newAliasValue.value.trim()) ||
+      JSON.stringify(draftAliases.value) !== JSON.stringify(aliases.value.map(({ id, alias }) => ({ id, alias })))
+    ))
+  )
 )
 
 function confirmLeaveEntityEdit(): boolean {
@@ -1013,53 +1075,6 @@ onBeforeRouteLeave(confirmLeaveEntityEdit)
 onBeforeRouteUpdate((to, from) =>
   (to.params.entityRoute === from.params.entityRoute && to.params.id === from.params.id) || confirmLeaveEntityEdit()
 )
-
-function toggleAddAliasForm() {
-  showAddAliasForm.value = !showAddAliasForm.value
-  if (showAddAliasForm.value) {
-    newAliasValue.value = ''
-    aliasFormError.value = ''
-  }
-}
-
-async function submitAddAlias() {
-  aliasFormError.value = ''
-  
-  const aliasText = newAliasValue.value.trim()
-  if (!aliasText) {
-    aliasFormError.value = 'Alias cannot be empty.'
-    return
-  }
-
-  aliasSaving.value = true
-
-  try {
-    const entity = fullData.value?.entity
-    if (!entity) {
-      throw new Error('Entity data is not loaded.')
-    }
-
-    await createAlias(routeToEntityType(props.entityRoute), props.id, aliasText, Boolean(entity.is_public))
-    refreshMentionTargets()
-    newAliasValue.value = ''
-    showAddAliasForm.value = false
-    await loadDetail({ silent: true })
-  } catch (error) {
-    if (error instanceof ApiError || error instanceof Error) {
-      aliasFormError.value = error.message
-    } else {
-      aliasFormError.value = 'Could not create alias.'
-    }
-  } finally {
-    aliasSaving.value = false
-  }
-}
-
-function cancelAddAlias() {
-  showAddAliasForm.value = false
-  newAliasValue.value = ''
-  aliasFormError.value = ''
-}
 
 const baseDocumentTitle = document.title
 watch(
@@ -1084,19 +1099,26 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
 <template>
   <section>
     <header class="view-header entity-detail-header">
-      <h1>{{ entityPageTitle }}</h1>
+      <div class="entity-title-block">
+        <div class="entity-name-heading">
+          <div class="inline-edit-heading entity-name-row">
+            <h1>{{ entityPageTitle }}</h1>
+            <EditButton
+              v-if="!loading && !errorMessage && fullData && !isEntityLocked && canEditEntityExposition && !isEditing"
+              label="Edit name and exposition"
+              :disabled="entityEditorBusy"
+              @click="startEdit('exposition')"
+            />
+          </div>
+        </div>
+        <p v-if="!loading && !errorMessage && fullData && !isEntityLocked && aliases.length > 0" class="aliases-list">
+          <em>A.K.A {{ aliases.map(a => a.alias).join(', ') }}</em>
+        </p>
+      </div>
       <div
         v-if="fullData && !isEntityLocked && auth.isAdmin.value && !isEditing && !entityPendingProposal"
         class="button-group"
       >
-        <button
-          type="button"
-          class="secondary-button"
-          :disabled="directionSavingKey !== null"
-          @click="toggleAddAliasForm"
-        >
-          {{ showAddAliasForm ? 'Cancel' : 'Add Alias' }}
-        </button>
         <button
           type="button"
           class="danger-button"
@@ -1106,15 +1128,12 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           Delete
         </button>
       </div>
-      <p v-if="!loading && !errorMessage && fullData && !isEntityLocked && aliases.length > 0" class="aliases-list">
-        <em>A.K.A {{ aliases.map(a => a.alias).join(', ') }}</em>
-      </p>
     </header>
 
     <p v-if="loading" class="status-card">Loading entity detail...</p>
     <p v-else-if="errorMessage" class="status-card error">{{ errorMessage }}</p>
 
-    <article v-else-if="fullData" class="wiki-article">
+    <article v-else-if="fullData" class="entity-detail-article">
       <section v-if="isEntityLocked" class="core-data-section">
         <div class="entity-overview">
           <div class="entity-facts">
@@ -1139,28 +1158,6 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
         <p v-if="entityPendingProposal && isProposalAuthor(entityPendingProposal)" class="field-hint">
           You can continue editing this proposal until the DM reviews it. Restoring all fields to their accepted values withdraws it.
         </p>
-
-        <form v-if="showAddAliasForm" class="entity-form" @submit.prevent="submitAddAlias">
-          <div class="form-row">
-            <label for="new-alias-input">New Alias</label>
-            <input
-              id="new-alias-input"
-              v-model="newAliasValue"
-              type="text"
-              placeholder="Enter alias name"
-              :disabled="aliasSaving"
-            />
-          </div>
-
-          <div class="form-actions">
-            <button class="primary-button" type="submit" :disabled="aliasSaving">
-              {{ aliasSaving ? 'Saving...' : 'Save' }}
-            </button>
-            <button class="secondary-button" type="button" :disabled="aliasSaving" @click="cancelAddAlias">Cancel</button>
-          </div>
-
-          <p v-if="aliasFormError" class="status-card error">{{ aliasFormError }}</p>
-        </form>
 
         <div class="entity-overview">
         <div class="entity-facts">
@@ -1276,29 +1273,57 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           </FieldList>
         </div>
           <div v-if="entityExpositoryFields.length > 0 || canEditEntityExposition || editingEntitySection === 'exposition'" class="entity-long-description">
-            <div class="inline-edit-heading entity-section-heading">
-              <h3>Exposition</h3>
-              <EditButton
-                v-if="canEditEntityExposition && !isEditing"
-                label="Edit exposition"
-                :disabled="entityEditorBusy"
-                @click="startEdit('exposition')"
-              />
-            </div>
+            <template v-for="field in entityShortDescriptionFields" :key="field.name">
+              <template v-if="editingEntitySection !== 'exposition' || !editFields.some((entry) => entry.name === field.name)">
+                <p class="entity-short-description"><LinkifiedText :text="field.value" /></p>
+              </template>
+            </template>
             <form v-if="editingEntitySection === 'exposition'" class="entity-form entity-exposition-form" @submit.prevent="saveEdit">
               <fieldset class="inline-editor-fields" :disabled="saving">
-                <div v-for="field in editFields" :key="field.name" class="form-row">
+                <template v-for="field in editFields" :key="field.name">
+                <div class="form-row">
                   <label :for="`edit-field-${field.name}`">
                     {{ field.label || prettyFieldName(field.name) }}
                     <span v-if="field.required" class="required-marker" aria-hidden="true">*</span>
                   </label>
+                  <input
+                    v-if="field.name === 'name'"
+                    :id="`edit-field-${field.name}`"
+                    v-model="editValues[field.name]"
+                    type="text"
+                    :required="field.required"
+                  />
                   <textarea
+                    v-else
                     :id="`edit-field-${field.name}`"
                     v-model="editValues[field.name]"
                     rows="4"
                     :required="field.required"
                   ></textarea>
                 </div>
+                <div v-if="field.name === 'name' && auth.isAdmin.value" class="form-row alias-editor">
+                  <label for="new-alias-input">Aliases</label>
+                  <div v-if="draftAliases.length" class="alias-chips">
+                    <span v-for="(alias, index) in draftAliases" :key="alias.id ?? `new-${index}`" class="alias-chip">
+                      {{ alias.alias }}
+                      <button type="button" :aria-label="`Remove alias ${alias.alias}`" @click="draftAliases.splice(index, 1)">×</button>
+                    </span>
+                  </div>
+                  <div class="alias-input-row">
+                    <input
+                      id="new-alias-input"
+                      v-model="newAliasValue"
+                      type="text"
+                      placeholder="Enter alias name"
+                      :aria-describedby="aliasInputError ? 'alias-input-error' : undefined"
+                      @input="aliasInputError = ''"
+                      @keydown.enter.prevent="addDraftAlias"
+                    />
+                    <button type="button" class="secondary-button" @click="addDraftAlias">Add</button>
+                  </div>
+                  <p v-if="aliasInputError" id="alias-input-error" class="status-card error" role="alert">{{ aliasInputError }}</p>
+                </div>
+                </template>
               </fieldset>
               <div class="form-actions">
                 <button class="primary-button" type="submit" :disabled="saving">
@@ -1308,7 +1333,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
               </div>
               <p v-if="saveError" class="status-card error" role="alert">{{ saveError }}</p>
             </form>
-            <template v-for="field in entityExpositoryFields" :key="field.name">
+            <template v-for="field in entityExpositionFields" :key="field.name">
               <template v-if="editingEntitySection !== 'exposition' || !editFields.some((entry) => entry.name === field.name)">
                 <h4>{{ field.label || prettyFieldName(field.name) }}</h4>
                 <p><LinkifiedText :text="field.value" /></p>
@@ -1340,11 +1365,13 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
         <button
           v-if="group.key === 'outgoing' && auth.isAdmin.value && missingRelationSections.length > 0 && !showingNewRelatedPicker"
           type="button"
-          class="secondary-button"
+          class="related-section-add-button"
+          aria-label="New Related Entity"
+          title="New Related Entity"
           :disabled="directionSavingKey !== null"
           @click="showingNewRelatedPicker = true"
         >
-          New Related Entity
+          +
         </button>
       </div>
 
@@ -1582,7 +1609,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
                     v-for="field in expositoryFieldEntries(relationDisplayPayloadForView(recordKey(group.key, relatedRoute, record, index), record), relationSchemaForRoute(relatedRoute)[0]?.fields)"
                     :key="field.name"
                   >
-                    <h4>{{ field.label || prettyFieldName(field.name) }}</h4>
+                    <h4 v-if="field.name !== 'short_description'">{{ field.label || prettyFieldName(field.name) }}</h4>
                     <p><LinkifiedText :text="field.value" /></p>
                   </template>
                 </div>
@@ -1762,7 +1789,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
                       v-for="field in expositoryFieldEntries(historyEntryForView(historyKey(recordKey(group.key, relatedRoute, record, index), relatedRoute, historyEntry), historyEntry), relationSchemaForRoute(relatedRoute)[0]?.fields)"
                       :key="field.name"
                     >
-                      <h4>{{ field.label || prettyFieldName(field.name) }}</h4>
+                      <h4 v-if="field.name !== 'short_description'">{{ field.label || prettyFieldName(field.name) }}</h4>
                       <p><LinkifiedText :text="field.value" /></p>
                     </template>
                   </div>
