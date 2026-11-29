@@ -158,6 +158,12 @@ const entityExpositionFields = computed(() =>
   entityExpositoryFields.value.filter((field) => field.name !== 'short_description')
 )
 
+const visibleEntityExpositionFields = computed(() =>
+  entityExpositionFields.value.filter((field) =>
+    editingEntitySection.value !== 'exposition' || !editFields.value.some((entry) => entry.name === field.name)
+  )
+)
+
 const entityFactsData = computed(() =>
   Object.fromEntries(
     Object.entries(entityDisplayData.value).filter(
@@ -198,6 +204,11 @@ const relatedSectionGroups = computed(() => [
     ? [{ key: 'incoming', sections: relatedSections.value.incoming }]
     : []),
 ])
+
+const hasArticles = computed(() =>
+  visibleEntityExpositionFields.value.length > 0 ||
+  relatedSectionGroups.value.some((group) => group.sections.length > 0)
+)
 
 const missingRelationSections = computed(() => {
   const outgoingRoutes = new Set(relatedSections.value.outgoing.map(([route]) => route))
@@ -454,6 +465,7 @@ function hasCollapsibleRecordBody(relatedRoute: string): boolean {
 }
 
 const collapsedRecordKeys = ref<Set<string>>(new Set())
+const entityDetailContent = ref<HTMLElement | null>(null)
 
 function recordKey(group: string, relatedRoute: string, record: DomainEntity, index: number): string {
   const identity = record.locked || !relatedRecordId(record) ? `index-${index}` : isHistoryKind(relatedRoute)
@@ -481,6 +493,32 @@ function toggleRecordCollapse(key: string) {
   } else {
     collapsedRecordKeys.value.add(key)
   }
+}
+
+function toggleRecordFromHeading(event: MouseEvent, relatedRoute: string, record: DomainEntity, key: string) {
+  if (
+    isEditing.value || record.locked || !hasCollapsibleRecordBody(relatedRoute) ||
+    !(event.target instanceof Element) || event.target.closest('a, button, input, select, textarea, label')
+  ) {
+    return
+  }
+  toggleRecordCollapse(key)
+}
+
+function setArticlesExpanded(expanded: boolean) {
+  entityDetailContent.value?.querySelectorAll<HTMLDetailsElement>('details.detail-article-section').forEach((section) => {
+    section.open = expanded
+  })
+
+  collapsedRecordKeys.value = expanded ? new Set() : new Set(
+    relatedSectionGroups.value.flatMap((group) =>
+      group.sections.flatMap(([route, records]) =>
+        hasCollapsibleRecordBody(route)
+          ? records.flatMap((record, index) => record.locked ? [] : [recordKey(group.key, route, record, index)])
+          : []
+      )
+    )
+  )
 }
 
 function openDeleteConfirm(message: string, action: () => Promise<void>) {
@@ -1116,10 +1154,15 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
         </p>
       </div>
       <div
-        v-if="fullData && !isEntityLocked && auth.isAdmin.value && !isEditing && !entityPendingProposal"
-        class="button-group"
+        v-if="fullData && !isEntityLocked && ((!loading && !errorMessage && hasArticles) || (auth.isAdmin.value && !isEditing && !entityPendingProposal))"
+        class="entity-detail-actions"
       >
+        <div v-if="!loading && !errorMessage && hasArticles" class="article-controls" role="group" aria-label="Article display">
+          <button type="button" class="secondary-button" @click="setArticlesExpanded(true)">Expand all</button>
+          <button type="button" class="secondary-button" @click="setArticlesExpanded(false)">Collapse all</button>
+        </div>
         <button
+          v-if="auth.isAdmin.value && !isEditing && !entityPendingProposal"
           type="button"
           class="danger-button"
           :disabled="directionSavingKey !== null"
@@ -1159,7 +1202,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           You can continue editing this proposal until the DM reviews it. Restoring all fields to their accepted values withdraws it.
         </p>
 
-        <div class="entity-overview">
+        <div class="entity-overview entity-detail-overview">
         <div class="entity-facts">
         <div class="inline-edit-heading entity-section-heading">
           <h3>Core data</h3>
@@ -1272,6 +1315,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
             </template>
           </FieldList>
         </div>
+        <div ref="entityDetailContent" class="entity-detail-content">
           <div v-if="entityExpositoryFields.length > 0 || canEditEntityExposition || editingEntitySection === 'exposition'" class="entity-long-description">
             <template v-for="field in entityShortDescriptionFields" :key="field.name">
               <template v-if="editingEntitySection !== 'exposition' || !editFields.some((entry) => entry.name === field.name)">
@@ -1333,14 +1377,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
               </div>
               <p v-if="saveError" class="status-card error" role="alert">{{ saveError }}</p>
             </form>
-            <template v-for="field in entityExpositionFields" :key="field.name">
-              <template v-if="editingEntitySection !== 'exposition' || !editFields.some((entry) => entry.name === field.name)">
-                <h4>{{ field.label || prettyFieldName(field.name) }}</h4>
-                <p><LinkifiedText :text="field.value" /></p>
-              </template>
-            </template>
           </div>
-        </div>
 
         <LastEditedStamp :by="(fullData.entity as any).last_edited_by" :at="(fullData.entity as any).last_edited_at" />
         <ProposalViewToggle
@@ -1349,7 +1386,19 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           @update:model-value="(mode) => setViewMode('entity', mode)"
         />
 
-      </section>
+      <template v-for="field in visibleEntityExpositionFields" :key="field.name">
+        <details
+          class="collapsible article-section detail-article-section"
+          open
+        >
+          <summary>
+            <span class="collapsible-heading">{{ field.label || prettyFieldName(field.name) }}</span>
+          </summary>
+          <div class="collapsible-body entity-long-description">
+            <p><LinkifiedText :text="field.value" /></p>
+          </div>
+        </details>
+      </template>
 
       <fieldset class="related-edit-lock" :disabled="isEditing">
       <p v-if="directionError" class="status-card error" role="alert">{{ directionError }}</p>
@@ -1358,7 +1407,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
         v-for="[relatedRoute, records] in group.sections"
         :key="relatedRoute"
         :ref="(instance) => group.key === 'outgoing' && setCollapseSectionRef(relatedRoute, instance)"
-        class="article-section related-entity-section"
+        class="article-section detail-article-section related-entity-section"
         :title="`Related ${titleCaseLabel(relatedEntityLabel(relatedRoute))}${group.key === 'incoming' ? ' (Incoming)' : ''}`"
         :count="records.length"
         :initially-open="true"
@@ -1389,7 +1438,11 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           />
 
           <article v-for="(record, index) in records" :key="recordKey(group.key, relatedRoute, record, index)" class="related-record">
-            <div class="section-heading-row related-record-heading">
+            <div
+              class="section-heading-row related-record-heading"
+              :class="{ 'is-collapsible': hasCollapsibleRecordBody(relatedRoute) && !record.locked && !isEditing }"
+              @click="toggleRecordFromHeading($event, relatedRoute, record, recordKey(group.key, relatedRoute, record, index))"
+            >
               <div class="inline-edit-heading">
                 <h4>
                   <button
@@ -1822,6 +1875,9 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
         />
       </section>
       </fieldset>
+        </div>
+        </div>
+      </section>
       </template>
     </article>
 

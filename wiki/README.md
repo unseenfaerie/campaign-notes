@@ -20,10 +20,16 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
   the pencils beside the core data heading and entity name. Players can keep
   amending their own pending entity proposal until it is reviewed; restoring all
   proposed fields to their accepted values withdraws the proposal.
+- Expository fields other than the short description appear in expanded,
+  collapsible article sections beneath the short description. On wider screens,
+  articles flow alongside core data and use the full width below it.
 - DMs can add or remove aliases in the name editor. Alias changes are saved
   with the form; if a save partially fails, already saved changes are retained.
 - Flat, collapsible Related sections for each entity type, expanded by default, with
-  support for simple and metadata-bearing connections.
+  support for simple and metadata-bearing connections. Click a related record's
+  heading or its triangle to toggle its details; its name remains a link.
+- Use the article controls in the page header to expand or collapse all exposition
+  and related articles, including individual relationship details.
 - Relation details and timelines use pencil controls next to their headings for editing.
   On devices with a mouse, heading pencils appear when hovering over the heading
   or focusing its controls; they remain visible on touch devices.

@@ -54,6 +54,7 @@ const datesOutOfOrder = computed(() => {
 })
 
 function startEditing() {
+  if (!props.editable) return
   draft.value = entries.value.map(entry => ({ ...entry }))
   openDates.value = new Set()
   incompleteDates.value = new Set()
@@ -62,6 +63,17 @@ function startEditing() {
   error.value = ''
   reorderMessage.value = ''
   editing.value = true
+}
+
+function startEditingFromTimeline(event: MouseEvent) {
+  if (typeof Element !== 'undefined' && event.target instanceof Element && event.target.closest('a, button')) return
+  startEditing()
+}
+
+function startEditingFromKeyboard(event: KeyboardEvent) {
+  if (event.target !== event.currentTarget) return
+  event.preventDefault()
+  startEditing()
 }
 
 function move(index: number, offset: number) {
@@ -241,10 +253,10 @@ onBeforeUnmount(stopDrag)
 <template>
   <section v-if="entries.length || editing || editable" class="relation-timeline">
     <div class="inline-edit-heading">
-      <h4>Timeline</h4>
+      <h4 class="timeline-heading-spacer" aria-hidden="true">&nbsp;</h4>
       <EditButton
-        v-if="editable && !editing"
-        :label="entries.length ? 'Edit timeline' : 'Add timeline'"
+        v-if="editable && !editing && !entries.length"
+        label="Add timeline"
         @click="startEditing"
       />
     </div>
@@ -308,7 +320,17 @@ onBeforeUnmount(stopDrag)
       <p v-if="error" class="status-card error">{{ error }}</p>
       </fieldset>
     </form>
-    <ol v-else-if="entries.length" class="relation-timeline-list" role="list">
+    <ol
+      v-else-if="entries.length"
+      class="relation-timeline-list"
+      :class="{ 'is-editable': editable }"
+      role="list"
+      :tabindex="editable ? 0 : undefined"
+      :aria-label="editable ? 'Timeline entries; activate to edit' : undefined"
+      @click="editable && startEditingFromTimeline($event)"
+      @keydown.enter="editable && startEditingFromKeyboard($event)"
+      @keydown.space="editable && startEditingFromKeyboard($event)"
+    >
       <li v-for="entry in entries" :key="entry.id">
         <strong v-if="entry.date">{{ displayDate(entry.date) }}: </strong>
         <LinkifiedText :text="entry.description" />
@@ -322,6 +344,14 @@ onBeforeUnmount(stopDrag)
   margin: 0.4rem 0;
   padding: 0;
   list-style: none;
+}
+
+.relation-timeline-list.is-editable {
+  cursor: pointer;
+}
+
+.relation-timeline-list:hover li::after {
+  border-width: 4px;
 }
 
 .timeline-edit-entry {
