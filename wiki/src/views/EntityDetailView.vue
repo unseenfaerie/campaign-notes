@@ -1365,11 +1365,13 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
         <button
           v-if="group.key === 'outgoing' && auth.isAdmin.value && missingRelationSections.length > 0 && !showingNewRelatedPicker"
           type="button"
-          class="secondary-button"
+          class="related-section-add-button"
+          aria-label="New Related Entity"
+          title="New Related Entity"
           :disabled="directionSavingKey !== null"
           @click="showingNewRelatedPicker = true"
         >
-          New Related Entity
+          +
         </button>
       </div>
 

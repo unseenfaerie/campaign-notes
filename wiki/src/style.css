@@ -392,6 +392,32 @@ a:hover {
     justify-content: flex-start;
 }
 
+.related-section-add-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.6rem;
+    height: 1.6rem;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--paper);
+    color: var(--ink-900);
+    font: inherit;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    transform: translateY(-0.15rem);
+}
+
+.related-section-add-button:hover {
+    background: var(--paper-soft);
+}
+
+.related-section-add-button:disabled {
+    cursor: not-allowed;
+}
+
 .row-actions-end {
     display: flex;
     gap: 0.5rem;
