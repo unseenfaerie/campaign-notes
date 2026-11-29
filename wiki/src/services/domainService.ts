@@ -165,12 +165,14 @@ export async function revokeProposal(proposalId: number): Promise<PendingProposa
     return requestJson<PendingProposal>(`/proposals/${proposalId}/revoke`, { method: 'POST' })
 }
 
-export async function getAliases(entityType: string, entityId: string): Promise<DomainEntity[]> {
+export type Alias = DomainEntity & { id: number; alias: string }
+
+export async function getAliases(entityType: string, entityId: string): Promise<Alias[]> {
     const params = new URLSearchParams({
         entity_type: entityType,
         entity_id: entityId,
     })
-    return requestJson<DomainEntity[]>(`/aliases?${params.toString()}`)
+    return requestJson<Alias[]>(`/aliases?${params.toString()}`)
 }
 
 export async function createAlias(
@@ -178,8 +180,8 @@ export async function createAlias(
     entityId: string,
     alias: string,
     isPublic: boolean
-): Promise<DomainEntity> {
-    return requestJson<DomainEntity>('/aliases', {
+): Promise<Alias> {
+    return requestJson<Alias>('/aliases', {
         method: 'POST',
         body: {
             entity_type: entityType,
@@ -192,14 +194,4 @@ export async function createAlias(
 
 export async function deleteAlias(id: string): Promise<void> {
     await requestJson<void>(`/aliases/${encodeURIComponent(id)}`, { method: 'DELETE' })
-}
-
-export function routeToEntityType(route: string): string {
-    // Convert route to entity type: 'characters' -> 'character', 'deities' -> 'deity', etc.
-    let entityType = route.toLowerCase()
-    // Remove trailing 's' for common plurals
-    if (entityType.endsWith('s')) {
-        entityType = entityType.slice(0, -1)
-    }
-    return entityType
 }

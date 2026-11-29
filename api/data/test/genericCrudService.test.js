@@ -270,8 +270,11 @@ describe('genericCrudService with isolated manifest and in-memory db', () => {
         });
 
         expect(inserted).toEqual({
+            id: 1,
             entity_id: 'char-1',
             alias: 'The Lantern',
+            last_edited_by: null,
+            last_edited_at: null,
         });
 
         await expect(service.getMany('Alias')).resolves.toEqual([

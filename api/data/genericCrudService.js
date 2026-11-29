@@ -234,12 +234,14 @@ function createManifestCrudService(manifest = domainManifest, sqliteDb = db) {
 
     const placeholders = fields.map(() => '?').join(', ');
     const sql = `INSERT INTO ${def.table} (${fields.join(', ')}) VALUES (${placeholders})`;
-    await run(sql, fields.map((field) => toSqliteValue(def.fields[field].type, validated[field])), sqliteDb);
+    const result = await run(sql, fields.map((field) => toSqliteValue(def.fields[field].type, validated[field])), sqliteDb);
 
     const where = {};
     for (const key of def.primaryKeys) {
       if (validated[key] !== undefined) {
         where[key] = validated[key];
+      } else if (def.fields[key].autoIncrement) {
+        where[key] = result.lastID;
       }
     }
 

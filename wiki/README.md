@@ -16,11 +16,16 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
   after review, when returning to the tab, and every minute while the tab is visible.
 - Generic entity list pages for each route.
 - Generic entity detail page using GET /api/:entityRoute/:id/full.
-- Edit entity core data or all exposition fields in place. Players can keep
+- Edit entity core data separately from its name and exposition fields, using
+  the pencils beside the core data heading and entity name. Players can keep
   amending their own pending entity proposal until it is reviewed; restoring all
   proposed fields to their accepted values withdraws the proposal.
+- DMs can add or remove aliases in the name editor. Alias changes are saved
+  with the form; if a save partially fails, already saved changes are retained.
 - Collapsible relation sections with support for simple and metadata-bearing connections.
 - Relation details and timelines use pencil controls next to their headings for editing.
+  On devices with a mouse, heading pencils appear when hovering over the heading
+  or focusing its controls; they remain visible on touch devices.
 - Character, deity, item, organization and place connections that previously
   required historical dates now have an optional timeline. DMs can add,
   reorder and remove entries and add or change dates later. Players can propose
