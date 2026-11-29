@@ -150,6 +150,14 @@ const entityExpositoryFields = computed(() =>
   expositoryFieldEntries(effectiveEntity.value, entitySchema.value?.fields)
 )
 
+const entityShortDescriptionFields = computed(() =>
+  entityExpositoryFields.value.filter((field) => field.name === 'short_description')
+)
+
+const entityExpositionFields = computed(() =>
+  entityExpositoryFields.value.filter((field) => field.name !== 'short_description')
+)
+
 const entityFactsData = computed(() =>
   Object.fromEntries(
     Object.entries(entityDisplayData.value).filter(
@@ -1084,7 +1092,12 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
 <template>
   <section>
     <header class="view-header entity-detail-header">
-      <h1>{{ entityPageTitle }}</h1>
+      <div class="entity-title-block">
+        <h1>{{ entityPageTitle }}</h1>
+        <p v-if="!loading && !errorMessage && fullData && !isEntityLocked && aliases.length > 0" class="aliases-list">
+          <em>A.K.A {{ aliases.map(a => a.alias).join(', ') }}</em>
+        </p>
+      </div>
       <div
         v-if="fullData && !isEntityLocked && auth.isAdmin.value && !isEditing && !entityPendingProposal"
         class="button-group"
@@ -1106,15 +1119,12 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           Delete
         </button>
       </div>
-      <p v-if="!loading && !errorMessage && fullData && !isEntityLocked && aliases.length > 0" class="aliases-list">
-        <em>A.K.A {{ aliases.map(a => a.alias).join(', ') }}</em>
-      </p>
     </header>
 
     <p v-if="loading" class="status-card">Loading entity detail...</p>
     <p v-else-if="errorMessage" class="status-card error">{{ errorMessage }}</p>
 
-    <article v-else-if="fullData" class="wiki-article">
+    <article v-else-if="fullData" class="entity-detail-article">
       <section v-if="isEntityLocked" class="core-data-section">
         <div class="entity-overview">
           <div class="entity-facts">
@@ -1276,7 +1286,15 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           </FieldList>
         </div>
           <div v-if="entityExpositoryFields.length > 0 || canEditEntityExposition || editingEntitySection === 'exposition'" class="entity-long-description">
-            <div class="inline-edit-heading entity-section-heading">
+            <template v-for="field in entityShortDescriptionFields" :key="field.name">
+              <template v-if="editingEntitySection !== 'exposition' || !editFields.some((entry) => entry.name === field.name)">
+                <p class="entity-short-description"><LinkifiedText :text="field.value" /></p>
+              </template>
+            </template>
+            <div
+              v-if="entityExpositionFields.length > 0 || editingEntitySection === 'exposition'"
+              class="inline-edit-heading entity-section-heading"
+            >
               <h3>Exposition</h3>
               <EditButton
                 v-if="canEditEntityExposition && !isEditing"
@@ -1308,7 +1326,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
               </div>
               <p v-if="saveError" class="status-card error" role="alert">{{ saveError }}</p>
             </form>
-            <template v-for="field in entityExpositoryFields" :key="field.name">
+            <template v-for="field in entityExpositionFields" :key="field.name">
               <template v-if="editingEntitySection !== 'exposition' || !editFields.some((entry) => entry.name === field.name)">
                 <h4>{{ field.label || prettyFieldName(field.name) }}</h4>
                 <p><LinkifiedText :text="field.value" /></p>
@@ -1582,7 +1600,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
                     v-for="field in expositoryFieldEntries(relationDisplayPayloadForView(recordKey(group.key, relatedRoute, record, index), record), relationSchemaForRoute(relatedRoute)[0]?.fields)"
                     :key="field.name"
                   >
-                    <h4>{{ field.label || prettyFieldName(field.name) }}</h4>
+                    <h4 v-if="field.name !== 'short_description'">{{ field.label || prettyFieldName(field.name) }}</h4>
                     <p><LinkifiedText :text="field.value" /></p>
                   </template>
                 </div>
@@ -1762,7 +1780,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
                       v-for="field in expositoryFieldEntries(historyEntryForView(historyKey(recordKey(group.key, relatedRoute, record, index), relatedRoute, historyEntry), historyEntry), relationSchemaForRoute(relatedRoute)[0]?.fields)"
                       :key="field.name"
                     >
-                      <h4>{{ field.label || prettyFieldName(field.name) }}</h4>
+                      <h4 v-if="field.name !== 'short_description'">{{ field.label || prettyFieldName(field.name) }}</h4>
                       <p><LinkifiedText :text="field.value" /></p>
                     </template>
                   </div>
