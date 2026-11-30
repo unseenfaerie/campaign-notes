@@ -178,7 +178,7 @@ describe('metaRouter', () => {
         const longExplanation = character.fields.find((field) => field.name === 'long_explanation');
 
         expect(shortDescription.expository).toBe(true);
-        expect(longExplanation.expository).toBe(true);
+        expect(longExplanation).toBeUndefined();
     });
 
     it('exposes secret DM notes only in DM schemas and marks them non-proposable', async () => {

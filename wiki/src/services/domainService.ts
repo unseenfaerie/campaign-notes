@@ -2,6 +2,8 @@ import { requestJson } from './apiClient'
 
 export type DomainEntity = Record<string, unknown> & { locked?: boolean }
 
+export type EntityArticle = { id: string; title: string; body: string }
+
 export type PendingProposal = {
     id: number
     proposedChanges: Record<string, unknown>
@@ -61,6 +63,13 @@ export async function updateEntity(entityRoute: string, id: string, data: Domain
         { method: 'PATCH', body: data }
     )
     return response.record
+}
+
+export async function updateEntityArticles(entityRoute: string, id: string, articles: EntityArticle[]): Promise<EntityArticle[]> {
+    return requestJson<EntityArticle[]>(`/${entityRoute}/${encodeURIComponent(id)}/articles`, {
+        method: 'PATCH',
+        body: articles,
+    })
 }
 
 export async function deleteEntity(entityRoute: string, id: string): Promise<void> {

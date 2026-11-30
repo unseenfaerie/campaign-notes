@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineProps<{
   modelValue: 'proposed' | 'accepted'
+  disabled?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -15,7 +16,7 @@ function onChange(event: Event) {
 
 <template>
   <label class="proposal-view-toggle">
-    <input type="checkbox" :checked="modelValue === 'proposed'" @change="onChange" />
+    <input type="checkbox" :checked="modelValue === 'proposed'" :disabled="disabled" @change="onChange" />
     Show proposed changes
   </label>
 </template>

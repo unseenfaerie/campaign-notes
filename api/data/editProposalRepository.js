@@ -106,8 +106,10 @@ async function acceptPendingProposal(id, { reviewedBy, reviewedAt }, applyChange
         if (!proposal) return { kind: 'not_found' };
         if (proposal.status !== 'pending') return { kind: 'not_pending' };
 
-        await applyChanges(proposal);
-        const accepted = await markAccepted(id, { reviewedBy, reviewedAt });
+        const result = await applyChanges(proposal);
+        const accepted = result?.alreadyAccepted
+            ? await getProposalById(id)
+            : await markAccepted(id, { reviewedBy, reviewedAt });
         return { kind: 'accepted', proposal: accepted };
     });
 }

@@ -16,10 +16,13 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
   after review, when returning to the tab, and every minute while the tab is visible.
 - Generic entity list pages for each route.
 - Generic entity detail page using GET /api/:entityRoute/:id/full.
-- Edit entity core data separately from its name and exposition fields, using
-  the pencils beside the core data heading and entity name. Players can keep
-  amending their own pending entity proposal until it is reviewed; restoring all
-  proposed fields to their accepted values withdraws the proposal.
+- Edit entity core data separately from its name, aliases, short description,
+  and DM notes using the pencils beside core data and the entity name. Each
+  article has its own pencil to edit its title and text, reorder it, or remove
+  it; use Add article to create one. Save or cancel before editing another.
+  Spell details have a separate pencil. Players can keep amending their own
+  pending entity proposal until it is reviewed; restoring all proposed fields
+  to their accepted values withdraws the proposal.
 - Expository fields other than the short description appear in expanded,
   collapsible article sections beneath the short description. On wider screens,
   articles flow alongside core data and use the full width below it.

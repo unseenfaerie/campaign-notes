@@ -11,6 +11,10 @@ jest.mock('../../data/genericCrudService', () => ({
     },
 }));
 
+jest.mock('../../data/entityArticleRepository', () => ({
+    getArticles: jest.fn().mockResolvedValue([]),
+}));
+
 jest.mock('../../data/authRepository', () => ({
     listAnchoredCharacterIdsByUserId: jest.fn(),
     findUserById: jest.fn(),
@@ -153,6 +157,7 @@ jest.mock('../../../common/domainManifest', () => ({
 }));
 
 const { manifestCrudService } = require('../../data/genericCrudService');
+const { getArticles } = require('../../data/entityArticleRepository');
 const { listAnchoredCharacterIdsByUserId, findUserById } = require('../../data/authRepository');
 const {
     getProposalById,
@@ -197,6 +202,7 @@ function buildEntity(entityName, route, idType = 'string') {
 
 beforeEach(() => {
     jest.resetAllMocks();
+    getArticles.mockResolvedValue([]);
     manifestCrudService.getMany.mockResolvedValue([]);
     listAnchoredCharacterIdsByUserId.mockResolvedValue([]);
     findUserById.mockResolvedValue(null);
@@ -573,7 +579,7 @@ describe('domainRouter isolated unit tests', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({
-            entity: { id: 'char-1', name: 'Hero', pendingProposal: null },
+            entity: { id: 'char-1', name: 'Hero', articles: [], pendingProposal: null },
             related: {
                 items: [
                     {
@@ -669,7 +675,7 @@ describe('domainRouter isolated unit tests', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({
-            entity: { id: 'char-1', intelligence: 1, pendingProposal: null },
+            entity: { id: 'char-1', intelligence: 1, articles: [], pendingProposal: null },
             related: {
                 items: [{ id: 'item-1', name: 'Sword', locked: true }],
                 events: [{ id: 'event-1', name: 'Dawn', locked: true }],

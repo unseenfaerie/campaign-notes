@@ -13,6 +13,7 @@ let getAliases
 let role = 'dm'
 let requests = []
 let failAliasCreation = false
+let failArticleSave = false
 const originalFetch = globalThis.fetch
 const originalDocument = globalThis.document
 const originalLocalStorage = globalThis.localStorage
@@ -22,10 +23,10 @@ const fields = [
     { name: 'name', type: 'string', required: true, proposable: true },
     { name: 'type', type: 'string', proposable: true },
     { name: 'short_description', type: 'string', required: true, expository: true, proposable: true },
-    { name: 'long_explanation', type: 'string', expository: true, proposable: true },
+    { name: 'details', type: 'string', required: true, expository: true, proposable: true },
     { name: 'secret_dm_notes', type: 'string', expository: true, dmOnly: true },
 ]
-const entity = { id: 'hero', name: 'Hero', type: 'Warrior', short_description: 'A hero', long_explanation: '', secret_dm_notes: '' }
+const entity = { id: 'hero', name: 'Hero', type: 'Warrior', short_description: 'A hero', details: '', secret_dm_notes: '' }
 
 before(async () => {
     globalThis.document = { title: 'Wiki' }
@@ -40,6 +41,10 @@ before(async () => {
             return Response.json({ id: 42, ...JSON.parse(options.body) })
         }
         if (url.startsWith('/api/aliases/')) return Response.json({ deleted: 1 })
+        if (url.endsWith('/articles')) {
+            if (failArticleSave) return Response.json({ error: 'Could not save articles' }, { status: 500 })
+            return Response.json(JSON.parse(options.body))
+        }
         if (role === 'dm') return Response.json({ record: { ...entity, ...JSON.parse(options.body) } })
         return Response.json({ id: 1, proposedById: 'user', proposedChanges: JSON.parse(options.body) })
     }
@@ -61,7 +66,7 @@ after(async () => {
     await server?.close()
 })
 
-async function renderDetail(section, overrides = {}, existingAliases = [], relatedSetup = null) {
+async function renderDetail(section, overrides = {}, existingAliases = [], relatedSetup = null, editorSetup = null) {
     let editor
     const component = {
         ...EntityDetailView,
@@ -77,6 +82,7 @@ async function renderDetail(section, overrides = {}, existingAliases = [], relat
                 if (relatedSetup.collapsed) editor.setArticlesExpanded(false)
             }
             if (section) editor.startEdit(section)
+            if (editorSetup) editorSetup(editor)
             return editor
         },
     }
@@ -169,7 +175,7 @@ test('shows simple related entity descriptions and allows individual collapse', 
     role = 'dm'
     await auth.login('user', 'password')
     const place = { id: 'town', name: 'Town', short_description: 'A *quiet* town', relationship: { relationAnchorIndex: 0 } }
-    const spell = { id: 'spark', name: 'Spark', description: 'A magical spark', relationship: { relationAnchorIndex: 0 } }
+    const spell = { id: 'spark', name: 'Spark', short_description: 'A magical spark', relationship: { relationAnchorIndex: 0 } }
     const locked = { id: 'hidden', name: 'Hidden', short_description: 'Secret description', locked: true }
     const relationship = { id: 'guild', name: 'Guild', short_description: 'Not relation metadata', relationship: { relationAnchorIndex: 0 } }
     const setup = {
@@ -199,25 +205,33 @@ test('shows simple related entity descriptions and allows individual collapse', 
     assert.doesNotMatch(collapsed.html, /quiet|A magical spark/)
 })
 
-test('shows long exposition as expanded article sections while keeping short description in the overview', async () => {
+test('edits spell details separately from page exposition', async () => {
     role = 'dm'
     await auth.login('user', 'password')
-    const values = { long_explanation: 'A longer story', secret_dm_notes: 'DM secret' }
+    const values = { details: 'Spell details', secret_dm_notes: 'DM secret' }
     const { html } = await renderDetail(null, values)
     assert.match(html, /class="entity-short-description"[^>]*>.*?A hero/s)
-    assert.match(html, /class="entity-detail-content">.*?class="entity-short-description".*?Long Explanation/s)
-    assert.match(html, /<details class="collapsible article-section detail-article-section" open><summary><span class="collapsible-heading">Long Explanation<\/span><\/summary>.*?A longer story/s)
-    assert.match(html, /<summary><span class="collapsible-heading">Secret Dm Notes<\/span><\/summary>.*?DM secret/s)
-    assert.doesNotMatch(html, /<summary><span class="collapsible-heading">Short Description/)
+    assert.match(html, /class="entity-detail-content">.*?class="entity-short-description".*?Details/s)
+    assert.match(html, /class="collapsible-heading">Details<\/span>.*?aria-label="Edit Details".*?Spell details/s)
+    assert.match(html, /class="collapsible-heading">Secret Dm Notes<\/span>.*?DM secret/s)
+    assert.doesNotMatch(html, /aria-label="Edit Secret Dm Notes"/)
 
     const editing = await renderDetail('exposition', values)
-    assert.match(editing.html, /id="edit-field-long_explanation"/)
-    assert.doesNotMatch(editing.html, /<summary><span class="collapsible-heading">Long Explanation/)
+    assert.doesNotMatch(editing.html, /id="edit-field-details"/)
+    assert.match(editing.html, /id="edit-field-secret_dm_notes"/)
+
+    const details = await renderDetail(null, values, [], null, (editor) => editor.startEditExpositoryField('details'))
+    assert.match(details.html, /<textarea[^>]*id="edit-field-details"[^>]*required/)
+    assert.doesNotMatch(details.html, /id="edit-field-short_description"/)
+    details.editor.editValues.value.details = 'Revised details'
+    requests = []
+    await details.editor.saveEdit()
+    assert.deepEqual(JSON.parse(requests[0].options.body), { details: 'Revised details' })
 
     role = 'player'
     await auth.login('user', 'password')
     const player = await renderDetail(null, values)
-    assert.match(player.html, /Long Explanation/)
+    assert.match(player.html, /Spell details/)
     assert.doesNotMatch(player.html, /DM secret|Secret Dm Notes/)
 })
 
@@ -228,7 +242,7 @@ test('expands and collapses all exposition sections and related records', async 
     const rival = { id: 'rival', name: 'Rival', relationship: { relationAnchorIndex: 1 } }
     const locked = { locked: true }
     const simple = { id: 'spell', name: 'Spell' }
-    const { html, editor } = await renderDetail(null, { long_explanation: 'Story' }, [], {
+    const { html, editor } = await renderDetail(null, { details: 'Story' }, [], {
         sections: {
             outgoing: [['characters', [ally, locked]], ['spells', [simple]]],
             incoming: [['characters', [rival]]],
@@ -238,7 +252,7 @@ test('expands and collapses all exposition sections and related records', async 
             { relatedRoute: 'spells', relatedEntityLabel: 'Spells', kind: 'simple', fields: [] },
         ],
     })
-    assert.match(html, /<header.*?aria-label="Article display".*?Expand all.*?Collapse all.*?Delete.*?<\/header>.*?A hero.*?Long Explanation.*?Related Characters/s)
+    assert.match(html, /<header.*?aria-label="Article display".*?Expand all.*?Collapse all.*?Delete.*?<\/header>.*?A hero.*?Details.*?Related Characters/s)
     const sections = [{ open: true }, { open: true }, { open: false }]
     editor.entityDetailContent.value = {
         querySelectorAll: (selector) => {
@@ -260,11 +274,11 @@ test('expands and collapses all exposition sections and related records', async 
 
     const empty = await renderDetail()
     assert.doesNotMatch(empty.html, /aria-label="Article display"/)
-    const lockedEntity = await renderDetail(null, { locked: true, long_explanation: 'Story' })
+    const lockedEntity = await renderDetail(null, { locked: true, details: 'Story' })
     assert.doesNotMatch(lockedEntity.html, /aria-label="Article display"/)
     role = 'player'
     await auth.login('user', 'password')
-    const player = await renderDetail(null, { long_explanation: 'Story' })
+    const player = await renderDetail(null, { details: 'Story' })
     assert.match(player.html, /<header.*?aria-label="Article display".*?<\/header>/s)
     assert.doesNotMatch(player.html, /<header.*?>\s*Delete\s*<\/button>.*?<\/header>/s)
 })
@@ -281,6 +295,142 @@ test('places the editor beside the name even without additional exposition and h
     assert.match(noAliases.html, /<div class="inline-edit-heading entity-name-row"><h1>Hero<\/h1><button[^>]*aria-label="Edit name and exposition"/)
     const locked = await renderDetail(null, { locked: true })
     assert.doesNotMatch(locked.html, /Edit name and exposition/)
+})
+
+test('edits one article at a time and proposes its reordered collection', async () => {
+    role = 'player'
+    await auth.login('user', 'password')
+    const articles = [
+        { id: 'one', title: 'Early years', body: 'A beginning' },
+        { id: 'two', title: 'Later years', body: 'A continuation' },
+    ]
+    const display = await renderDetail(null, { articles })
+    assert.match(display.html, /Early years.*Edit Early years.*A beginning.*Later years.*Edit Later years.*A continuation/s)
+    const { editor, html } = await renderDetail(null, { articles }, [], null, (editor) => editor.startEditArticle('two'))
+    assert.match(html, /aria-label="Edit Early years"[^>]*disabled/)
+    assert.match(html, /Article title.*Later years.*Article text/s)
+    assert.match(html, /disabled[^>]*>Add article/)
+    editor.startEditArticle('one')
+    assert.equal(editor.editingArticleId.value, 'two')
+    editor.moveArticle(1, -1)
+    editor.draftArticles.value[0].body = 'Updated'
+    requests = []
+    await editor.saveEdit()
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+        articles: [
+            { id: 'two', title: 'Later years', body: 'Updated' },
+            { id: 'one', title: 'Early years', body: 'A beginning' },
+        ],
+    })
+})
+
+test('adds, validates, removes and cancels articles without changing saved data prematurely', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const articles = [{ id: 'one', title: 'History', body: 'Original' }]
+    const { editor } = await renderDetail(null, { articles })
+    editor.startEditArticle()
+    assert.equal(editor.entityEditDirty.value, true)
+    const added = editor.draftArticles.value[1]
+    assert.ok(added.id)
+    added.title = '  '
+    added.body = 'Body'
+    requests = []
+    await editor.saveEdit()
+    assert.match(editor.saveError.value, /title and text are required/)
+    assert.equal(requests.length, 0)
+    added.title = 'New story'
+    editor.cancelEdit()
+    assert.deepEqual(editor.fullData.value.entity.articles, articles)
+
+    editor.startEditArticle()
+    editor.draftArticles.value[1].title = 'New story'
+    editor.draftArticles.value[1].body = 'Body'
+    await editor.saveEdit()
+    assert.equal(requests[0].url, '/api/characters/hero/articles')
+    assert.equal(editor.fullData.value.entity.articles[1].title, 'New story')
+    editor.startEditArticle('one')
+    editor.articleMarkedForRemoval.value = true
+    assert.equal(editor.entityEditDirty.value, true)
+    editor.articleMarkedForRemoval.value = false
+    assert.equal(editor.entityEditDirty.value, false)
+    editor.articleMarkedForRemoval.value = true
+    editor.cancelEdit()
+    assert.equal(editor.fullData.value.entity.articles.length, 2)
+    editor.startEditArticle('one')
+    editor.articleMarkedForRemoval.value = true
+    requests = []
+    await editor.saveEdit()
+    assert.deepEqual(JSON.parse(requests[0].options.body), [editor.fullData.value.entity.articles[0]])
+    assert.equal(editor.fullData.value.entity.articles[0].title, 'New story')
+})
+
+test('keeps failed article saves editable and protects unsaved changes', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const articles = [{ id: 'one', title: 'History', body: 'Original' }]
+    const { editor } = await renderDetail(null, { articles })
+    const section = { open: false }
+    editor.startEditArticle('one', { currentTarget: { closest: () => section } })
+    assert.equal(section.open, true)
+    editor.draftArticles.value[0].body = 'Edited'
+    const previousWindow = globalThis.window
+    globalThis.window = { confirm: () => false }
+    try {
+        assert.equal(editor.confirmLeaveEntityEdit(), false)
+        const event = { preventDefault() { this.prevented = true }, returnValue: undefined }
+        editor.warnBeforeUnload(event)
+        assert.equal(event.prevented, true)
+    } finally {
+        globalThis.window = previousWindow
+    }
+    failArticleSave = true
+    try {
+        await editor.saveEdit()
+        assert.match(editor.saveError.value, /Could not save articles/)
+        assert.equal(editor.editingArticleId.value, 'one')
+        assert.equal(editor.fullData.value.entity.articles[0].body, 'Original')
+    } finally {
+        failArticleSave = false
+    }
+    await editor.saveEdit()
+    assert.equal(editor.fullData.value.entity.articles[0].body, 'Edited')
+})
+
+test('amends the author proposal using proposed articles and locks other editors', async () => {
+    role = 'player'
+    await auth.login('user', 'password')
+    const articles = [{ id: 'one', title: 'Accepted', body: 'Original' }]
+    const proposedArticles = [
+        { id: 'one', title: 'Proposed', body: 'Draft' },
+        { id: 'two', title: 'Added', body: 'More' },
+    ]
+    const proposal = { id: 7, proposedById: 'user', proposedChanges: { articles: proposedArticles, name: 'Proposed name' }, baseSnapshot: { ...entity, articles } }
+    const { editor, html } = await renderDetail(null, { articles, pendingProposal: proposal }, [], null, (editor) => {
+        editor.setViewMode('entity', 'accepted')
+        editor.startEditArticle('one')
+    })
+    assert.match(html, /type="checkbox"[^>]*disabled[^>]*>[\s\S]*Show proposed changes/)
+    assert.equal(editor.getViewMode('entity'), 'proposed')
+    assert.equal(editor.draftArticles.value[0].title, 'Proposed')
+    editor.startEditExpositoryField('details')
+    assert.equal(editor.editingEntitySection.value, 'article')
+    editor.draftArticles.value[0].body = 'Updated draft'
+    requests = []
+    await editor.saveEdit()
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+        proposalId: 7,
+        changes: { articles: [{ ...proposedArticles[0], body: 'Updated draft' }, proposedArticles[1]] },
+    })
+
+    const otherAuthor = await renderDetail(null, { articles, pendingProposal: { ...proposal, proposedById: 'other' } })
+    assert.doesNotMatch(otherAuthor.html, /Edit Accepted|Edit Proposed|Add article/)
+    const removed = await renderDetail(null, {
+        articles, pendingProposal: { ...proposal, proposedChanges: { articles: [] } },
+    }, [], null, (editor) => editor.setViewMode('entity', 'accepted'))
+    assert.match(removed.html, /aria-label="Edit Accepted"[^>]*disabled/)
+    removed.editor.startEditArticle('one')
+    assert.equal(removed.editor.editingEntitySection.value, null)
 })
 
 test('stages alias changes under Name and saves them with entity edits', async () => {

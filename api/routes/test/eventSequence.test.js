@@ -6,6 +6,7 @@ jest.mock('../../data/db', () => ({ db: new (require('sqlite3').Database)(':memo
 const { db } = require('../../data/db');
 const { buildAllCreateTableSql } = require('../../data/schemaBuilder');
 const proposalMigration = require('../../migrations/002-audit-and-proposals');
+const articleMigration = require('../../migrations/012-entity-articles');
 const sequenceMigration = require('../../migrations/009-event-sequence');
 const router = require('../domainRouter');
 
@@ -25,6 +26,7 @@ beforeAll(async () => {
     for (const sql of buildAllCreateTableSql()) await run(sql);
     await run('CREATE TABLE user_character_anchors (character_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL)');
     await proposalMigration.up(db);
+    await articleMigration.up(db);
     await sequenceMigration.up(db);
 });
 

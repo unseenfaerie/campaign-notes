@@ -1,6 +1,8 @@
 const express = require('express');
 const { domainManifest } = require('../../common/domainManifest');
-const { manifestCrudService } = require('../data/genericCrudService');
+const { manifestCrudService, createManifestCrudService } = require('../data/genericCrudService');
+const { validateArticles } = require('../../common/entityArticles');
+const { getArticles, replaceArticles, withArticleTransaction, run: runArticleSql } = require('../data/entityArticleRepository');
 const { findUserById, listAnchoredCharacterIdsByUserId } = require('../data/authRepository');
 const { resolveViewingCharacterId, getVisibilityAuth } = require('../utils/viewingCharacterHelpers');
 const { canTraverseRelation, outwardDirection } = require('../utils/relationDirection');
@@ -373,12 +375,12 @@ async function buildHistoryResults(targetIds, relationRows, targetById, members,
 function toHttpError(err) {
     const message = err && err.message ? err.message : 'Unexpected error';
 
-    if (/Unknown entity route|Unknown related route/i.test(message)) {
+    if (/Unknown entity route|Unknown related route|Article parent does not exist/i.test(message)) {
         return { status: 404, message };
     }
 
     if (
-        /Invalid value|Invalid timeline|Invalid lore date value|Invalid anchorMemberIndex|Invalid number value|Invalid boolean value|Unknown field for route|Unknown field for relation|Unknown query field for relation|Missing required query field|Cannot update primary key field|Primary key updates are not allowed|Data must be an object|Invalid slug id format for field|Missing history start date value for chronology validation|Invalid history date format for field|History end date must be after history start date|Parent place does not exist|A place cannot be its own parent|Parent assignment would create a cycle|Event ordering would create a cycle|Unknown field for proposal|Cannot propose changes to primary key field|Field is not player-proposable|No proposed changes differ from the current record|This relation type has no editable fields/i.test(
+        /Invalid article|Invalid value|Invalid timeline|Invalid lore date value|Invalid anchorMemberIndex|Invalid number value|Invalid boolean value|Unknown field for route|Unknown field for relation|Unknown query field for relation|Missing required (query )?field|Cannot update primary key field|Primary key updates are not allowed|Data must be an object|Invalid slug id format for field|Missing history start date value for chronology validation|Invalid history date format for field|History end date must be after history start date|Parent place does not exist|A place cannot be its own parent|Parent assignment would create a cycle|Event ordering would create a cycle|Unknown field for proposal|Cannot propose changes to primary key field|Field is not player-proposable|No proposed changes differ from the current record|This relation type has no editable fields/i.test(
             message
         )
     ) {
@@ -593,6 +595,25 @@ router.post('/proposals/:proposalId/accept', async (req, res) => {
             },
             async (proposal) => {
                 const proposer = await findUserById(proposal.proposed_by);
+                if (proposal.target_kind === 'entity' && Object.hasOwn(proposal.proposed_changes, 'articles')) {
+                    const { articles, ...changes } = proposal.proposed_changes;
+                    await withArticleTransaction(async (database) => {
+                        const service = createManifestCrudService(domainManifest, database);
+                        const def = domainManifest.entities[proposal.resource_name];
+                        const id = proposal.target_key[def.idField];
+                        const record = await service.getOne(proposal.resource_name, proposal.target_key);
+                        if (!record) throw new Error('Article parent does not exist');
+                        await replaceArticles(database, proposal.resource_name, id, articles);
+                        await service.update(proposal.resource_name, proposal.target_key, changes, {
+                            actorUsername: proposer ? proposer.username : undefined,
+                        });
+                        const result = await runArticleSql(database, `UPDATE edit_proposals
+                            SET status = 'accepted', reviewed_by = ?, reviewed_at = ? WHERE id = ? AND status = 'pending'`,
+                        [req.auth.userId, new Date().toISOString(), proposal.id]);
+                        if (result.changes !== 1) throw new Error('Proposal is not pending');
+                    });
+                    return { alreadyAccepted: true };
+                }
                 await manifestCrudService.update(proposal.resource_name, proposal.target_key, proposal.proposed_changes, {
                     actorUsername: proposer ? proposer.username : undefined,
                 });
@@ -878,7 +899,7 @@ async function handleEntityProposal(req, res) {
         }
 
         const { entityName, entityDef, idField, idValue } = getEntityLookup(req.params);
-        const record = await manifestCrudService.getOne(entityName, { [idField]: idValue });
+        let record = await manifestCrudService.getOne(entityName, { [idField]: idValue });
         if (!record) {
             return res.status(404).json({ error: 'Record not found' });
         }
@@ -904,44 +925,63 @@ async function handleEntityProposal(req, res) {
             return res.status(403).json({ error: "Cannot propose edits to another player's character" });
         }
 
-        const targetKey = buildEntityTargetKey(idField, idValue);
-        const pending = await getPendingProposalForTarget(entityName, targetKey);
         const isAmendment = req.method === 'PATCH';
-        if (isAmendment) {
-            if (!pending || pending.id !== req.body?.proposalId) {
-                return res.status(409).json({ error: 'Proposal is no longer pending; reload the page.' });
+        const applyProposal = async () => {
+            if (!isAmendment) {
+                record = await manifestCrudService.getOne(entityName, { [idField]: idValue });
+                if (!record) return res.status(404).json({ error: 'Record not found' });
             }
-            if (pending.proposed_by !== req.auth.userId) {
-                return res.status(403).json({ error: 'Only the proposal author can amend it' });
+            const targetKey = buildEntityTargetKey(idField, idValue);
+            const pending = await getPendingProposalForTarget(entityName, targetKey);
+            if (isAmendment) {
+                if (!pending || pending.id !== req.body?.proposalId) {
+                    return res.status(409).json({ error: 'Proposal is no longer pending; reload the page.' });
+                }
+                if (pending.proposed_by !== req.auth.userId) {
+                    return res.status(403).json({ error: 'Only the proposal author can amend it' });
+                }
+            } else if (pending) {
+                return res.status(409).json({ error: 'A pending edit proposal exists for this record' });
             }
-        } else if (pending) {
-            return res.status(409).json({ error: 'A pending edit proposal exists for this record' });
-        }
 
-        const changes = filterProposableChanges(isAmendment ? req.body.changes : req.body, entityDef.fields);
-        const diff = diffAgainstCurrent({ ...(pending?.proposed_changes || {}), ...changes }, record);
-        if (isAmendment) {
-            const updated = await amendPendingProposal(pending, diff);
-            if (!updated) {
-                return res.status(409).json({ error: 'Proposal changed or is no longer pending; reload the page.' });
+            const rawChanges = isAmendment ? req.body.changes : req.body;
+            if (!rawChanges || typeof rawChanges !== 'object' || Array.isArray(rawChanges)) {
+                throw new Error('Data must be an object');
             }
-            return res.json(updated.status === 'pending' ? await toProposalView(updated) : null);
-        }
-        if (Object.keys(diff).length === 0) {
-            return res.status(400).json({ error: 'No proposed changes differ from the current record' });
-        }
+            const { articles, ...fieldChanges } = rawChanges;
+            const changes = filterProposableChanges(fieldChanges, entityDef.fields, { enforceRequiredText: true });
+            if (articles !== undefined) {
+                if (entityName === 'Alias') throw new Error('Invalid articles: aliases cannot have articles');
+                changes.articles = validateArticles(articles);
+            }
+            const current = articles !== undefined || pending?.proposed_changes?.articles !== undefined
+                ? { ...record, articles: await getArticles(entityName, idValue) } : record;
+            const diff = diffAgainstCurrent({ ...(pending?.proposed_changes || {}), ...changes }, current);
+            if (diff.articles && JSON.stringify(diff.articles) === JSON.stringify(current.articles)) delete diff.articles;
+            if (isAmendment) {
+                const updated = await amendPendingProposal(pending, diff);
+                if (!updated) {
+                    return res.status(409).json({ error: 'Proposal changed or is no longer pending; reload the page.' });
+                }
+                return res.json(updated.status === 'pending' ? await toProposalView(updated) : null);
+            }
+            if (Object.keys(diff).length === 0) {
+                return res.status(400).json({ error: 'No proposed changes differ from the current record' });
+            }
 
-        const proposal = await createProposal({
-            targetKind: 'entity',
-            resourceName: entityName,
-            targetKey,
-            baseSnapshot: record,
-            proposedChanges: diff,
-            proposedBy: req.auth.userId,
-            proposedAt: new Date().toISOString(),
-        });
+            const proposal = await createProposal({
+                targetKind: 'entity',
+                resourceName: entityName,
+                targetKey,
+                baseSnapshot: current,
+                proposedChanges: diff,
+                proposedBy: req.auth.userId,
+                proposedAt: new Date().toISOString(),
+            });
 
-        return res.status(201).json(await toProposalView(proposal));
+            return res.status(201).json(await toProposalView(proposal));
+        };
+        return isAmendment ? await applyProposal() : await withProposalMutationLock(applyProposal);
     } catch (err) {
         const httpErr = toHttpError(err);
         return res.status(httpErr.status).json({ error: httpErr.message });
@@ -951,6 +991,29 @@ router.post('/:entityRoute/:id/propose', handleEntityProposal);
 router.patch('/:entityRoute/:id/propose', handleEntityProposal);
 
 /* RELATIONAL ROUTES */
+router.patch('/:entityRoute/:id/articles', async (req, res) => {
+    try {
+        const authErr = ensureDmForMutation(req);
+        if (authErr) return res.status(authErr.status).json({ error: authErr.error });
+        const { entityName, idField, idValue } = getEntityLookup(req.params);
+        if (entityName === 'Alias') throw new Error('Invalid articles: aliases cannot have articles');
+        const articles = validateArticles(req.body);
+        await withProposalMutationLock(async () => {
+            await assertNoPendingProposal(entityName, buildEntityTargetKey(idField, idValue));
+            await withArticleTransaction(async (database) => {
+                const service = createManifestCrudService(domainManifest, database);
+                if (!await service.getOne(entityName, { [idField]: idValue })) throw new Error('Article parent does not exist');
+                await replaceArticles(database, entityName, idValue, articles);
+                await service.update(entityName, { [idField]: idValue }, {}, { actorUsername: req.auth.username });
+            });
+        });
+        return res.json(articles);
+    } catch (err) {
+        const httpErr = toHttpError(err);
+        return res.status(httpErr.status).json({ error: httpErr.message });
+    }
+});
+
 // create relation between these two entities
 router.post('/:entityRoute/:id/:relatedRoute', async (req, res) => {
     try {
@@ -1074,7 +1137,11 @@ router.get('/:entityRoute/:id/full', async (req, res) => {
         }
 
         const response = {
-            entity: { ...record, pendingProposal: await toProposalView(pendingProposal) },
+            entity: {
+                ...record,
+                ...(entityName === 'Alias' ? {} : { articles: await getArticles(entityName, idValue) }),
+                pendingProposal: await toProposalView(pendingProposal),
+            },
             related,
         };
 

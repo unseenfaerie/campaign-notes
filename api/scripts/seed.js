@@ -65,18 +65,25 @@ async function main() {
   const nowIso = new Date().toISOString();
   await seedUsers({ bcrypt, nowIso, runSql });
 
-  await runSql(`Inserting characters...`, `INSERT OR IGNORE INTO characters (id, player_character, is_public, name, birthdate, ancestry, class, level, alignment, strength, dexterity, constitution, intelligence, wisdom, charisma, max_health, retired, deceased, short_description, long_explanation) VALUES
-    ('alann-barnett', true, false, 'Alann Barnett', '0200190001_age-of-descent-default', 'human', 'Cleric', '4', 'neutral-good', 13, 8, 11, 10, 14, 11, 20, false, false, 'A lawful and strong-willed adventurer.', 'Alann found purpose in his deity, the god of law, Doh. He was known to be a bit of a hardass, but was extremely charitable.'),
-    ('releas-neb', true, false, 'Releas Neb', '0200194001_age-of-descent-default', 'human', 'Magic User', '7', 'chaotic-good', 5, 14, 10, 18, 13, 9, 16, false, false, 'A clever and resourceful wizard.', 'Rel came to Wavethorn with bright optimism in his heart. He fights for justice at every turn.'),
-    ('orlaith-of-the-mosswood', true, false, 'Orlaith of the Mosswood', '0200197001_age-of-descent-default', 'human', 'Druid', '1', 'chaotic-neutral', 12, 15, 11, 9, 15, 9, 2, false, false, 'A burgeoning druid with knowledge of herbs.', 'Orlaith was orphaned at a young age and was taken in by Mildred of the Mosswood in Lundgren. They are proficient in herbalism, singing, and hunting. They also can fix wagons and carts since they interned at the repair shop as a youth.'),
-    ('djinn', true, false, 'Djinn Rat-Eater', '0200195001_age-of-descent-default', 'human', 'Assassin', '2', 'neutral-evil', 8, 18, 10, 4, 15, 10, 5, false, false, 'A deceptive and quick assassin.', 'Djinn traveled extremely far to be in Othlorin, leaving a hard and traumatic life back in Skrazdagh. He fell in with a criminal gang in Wavethorn who now act as his family.'),
-    ('apollonia-palleday', true, false, 'Apollonia Palleday', '0200198001_age-of-descent-default', 'human', 'Magic User', '5', 'neutral-good', 13, 8, 11, 18, 14, 11, 18, false, false, 'A bright and curious spellcaster.', NULL),
-    ('durchir', true, false, 'Durchir', '0200187001_age-of-descent-default', 'half-elf', 'Fighter', '2', 'lawful-evil', 18, 10, 12, 15, 10, 11, 22, false, true, 'Durchir of the Angry Orchard, fallen hero.', NULL),
-    ('cormac', true, false, 'Cormac', '0200193001_age-of-descent-default', 'half-elf', 'Thief/Illusionist', '5/4', 'chaotic-good', 9, 16, 7, 15, 14, 7, 15, false, false, 'A clever and nimble adventurer.', NULL),
-    ('bert-verinwort', false, false, 'Bert Verinwort', '0200166001_age-of-descent-default', 'human', NULL, NULL, 'lawful-neutral', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, false, 'A local notable in Wavethorn.', NULL),
-    ('sieg-ordoss', false, false, 'Sieg Ordoss', '0200163001_age-of-descent-default', 'human', NULL, NULL, 'lawful-neutral', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, true, 'A mysterious figure.', NULL),
-    ('mildred-of-the-mosswood', false, false, 'Mildred of the Mosswood', '0200133001_age-of-descent-default', 'human', 'Druid', NULL, 'neutral-good', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, false, 'A wise old druid and herbal healer who lives in Lundgren.', NULL),
-    ('gereg', false, false, 'Gereg', '0200179001_age-of-descent-default', 'human', 'Thief', '5', 'neutral-evil', NULL, NULL, NULL, NULL, NULL, NULL, 20, false, false, 'A resident of Wavethorn.', NULL);
+  await runSql(`Inserting characters...`, `INSERT OR IGNORE INTO characters (id, player_character, is_public, name, birthdate, ancestry, class, level, alignment, strength, dexterity, constitution, intelligence, wisdom, charisma, max_health, retired, deceased, short_description) VALUES
+    ('alann-barnett', true, false, 'Alann Barnett', '0200190001_age-of-descent-default', 'human', 'Cleric', '4', 'neutral-good', 13, 8, 11, 10, 14, 11, 20, false, false, 'A lawful and strong-willed adventurer.'),
+    ('releas-neb', true, false, 'Releas Neb', '0200194001_age-of-descent-default', 'human', 'Magic User', '7', 'chaotic-good', 5, 14, 10, 18, 13, 9, 16, false, false, 'A clever and resourceful wizard.'),
+    ('orlaith-of-the-mosswood', true, false, 'Orlaith of the Mosswood', '0200197001_age-of-descent-default', 'human', 'Druid', '1', 'chaotic-neutral', 12, 15, 11, 9, 15, 9, 2, false, false, 'A burgeoning druid with knowledge of herbs.'),
+    ('djinn', true, false, 'Djinn Rat-Eater', '0200195001_age-of-descent-default', 'human', 'Assassin', '2', 'neutral-evil', 8, 18, 10, 4, 15, 10, 5, false, false, 'A deceptive and quick assassin.'),
+    ('apollonia-palleday', true, false, 'Apollonia Palleday', '0200198001_age-of-descent-default', 'human', 'Magic User', '5', 'neutral-good', 13, 8, 11, 18, 14, 11, 18, false, false, 'A bright and curious spellcaster.'),
+    ('durchir', true, false, 'Durchir', '0200187001_age-of-descent-default', 'half-elf', 'Fighter', '2', 'lawful-evil', 18, 10, 12, 15, 10, 11, 22, false, true, 'Durchir of the Angry Orchard, fallen hero.'),
+    ('cormac', true, false, 'Cormac', '0200193001_age-of-descent-default', 'half-elf', 'Thief/Illusionist', '5/4', 'chaotic-good', 9, 16, 7, 15, 14, 7, 15, false, false, 'A clever and nimble adventurer.'),
+    ('bert-verinwort', false, false, 'Bert Verinwort', '0200166001_age-of-descent-default', 'human', NULL, NULL, 'lawful-neutral', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, false, 'A local notable in Wavethorn.'),
+    ('sieg-ordoss', false, false, 'Sieg Ordoss', '0200163001_age-of-descent-default', 'human', NULL, NULL, 'lawful-neutral', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, true, 'A mysterious figure.'),
+    ('mildred-of-the-mosswood', false, false, 'Mildred of the Mosswood', '0200133001_age-of-descent-default', 'human', 'Druid', NULL, 'neutral-good', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, false, 'A wise old druid and herbal healer who lives in Lundgren.'),
+    ('gereg', false, false, 'Gereg', '0200179001_age-of-descent-default', 'human', 'Thief', '5', 'neutral-evil', NULL, NULL, NULL, NULL, NULL, NULL, 20, false, false, 'A resident of Wavethorn.');
+  `);
+
+  await runSql(`Inserting characters articles...`, `INSERT OR IGNORE INTO entity_articles (id, entity_type, entity_id, title, body, position) VALUES
+    ('seed-characters-alann-barnett-long_explanation', 'Character', 'alann-barnett', 'Long Explanation', 'Alann found purpose in his deity, the god of law, Doh. He was known to be a bit of a hardass, but was extremely charitable.', 0),
+    ('seed-characters-releas-neb-long_explanation', 'Character', 'releas-neb', 'Long Explanation', 'Rel came to Wavethorn with bright optimism in his heart. He fights for justice at every turn.', 0),
+    ('seed-characters-orlaith-of-the-mosswood-long_explanation', 'Character', 'orlaith-of-the-mosswood', 'Long Explanation', 'Orlaith was orphaned at a young age and was taken in by Mildred of the Mosswood in Lundgren. They are proficient in herbalism, singing, and hunting. They also can fix wagons and carts since they interned at the repair shop as a youth.', 0),
+    ('seed-characters-djinn-long_explanation', 'Character', 'djinn', 'Long Explanation', 'Djinn traveled extremely far to be in Othlorin, leaving a hard and traumatic life back in Skrazdagh. He fell in with a criminal gang in Wavethorn who now act as his family.', 0);
   `);
 
   await runSql(`Normalizing seeded character alignments...`, `UPDATE characters SET alignment = lower(replace(alignment, ' ', '-')) WHERE alignment IS NOT NULL;`);
@@ -89,57 +96,79 @@ async function main() {
     ('releas-neb', 'keith', ?);
   `, [nowIso, nowIso, nowIso, nowIso, nowIso]);
 
-  await runSql(`Inserting deities...`, `INSERT OR IGNORE INTO deities (id, is_public, name, alignment, short_description, long_explanation) VALUES
-    ('achiel', true, 'Achiel', 'lawful-good', 'God of Light.', 'Achiel is infinite in his brilliance, providing his light of mercy and righteousness upon this wretched world. All other gods bow to his magnificence and benevolence. Without his guidance, humanity would be left in darkness and ignorance.'),
-    ('idona', true, 'Idona', 'chaotic-good', 'Goddess of Humanity.', 'The patron goddess of and mother to Humankind. Her nurturing guidance shows us what we need to know to thrive. Those that worship Idona are numerous within Othlorin. She is primarily worshipped as Achiel''s Wife, deserving of respect and credence. There are some women who have dedicated their lives to interpreting the messages of the moon as those are what Idona intends.'),
-    ('ponat', true, 'Ponat', 'lawful-good', 'God of fortress and protection.', 'Ponat is most known for creating the impenetrable fortress in which Achiel resides within Benevos. Ponat''s direct followers are few, with only two dedicated sects of worship known in the world. They tend to be supported materially by the communities their fortresses defend.'),
-    ('wyaris', false, 'Wyaris', 'chaotic-good', 'Lady of Swords.', NULL),
-    ('danaris', false, 'Danaris', 'chaotic-neutral', 'Lady of Death.', NULL),
-    ('vaharis', false, 'Vaharis', 'lawful-neutral', 'Lady of Judgement.', NULL),
-    ('sylrineth', false, 'Sylrineth', 'chaotic-evil', 'Keeper of Forbidden Knowledge.', 'Syrineth is queen of the 666 layers of the abyss. There she hoards esoteric knowledge and hedonistic souls. Her many demons do her bidding.'),
-    ('doh', true, 'Doh', 'lawful-neutral', 'God of Law.', NULL);
+  await runSql(`Inserting deities...`, `INSERT OR IGNORE INTO deities (id, is_public, name, alignment, short_description) VALUES
+    ('achiel', true, 'Achiel', 'lawful-good', 'God of Light.'),
+    ('idona', true, 'Idona', 'chaotic-good', 'Goddess of Humanity.'),
+    ('ponat', true, 'Ponat', 'lawful-good', 'God of fortress and protection.'),
+    ('wyaris', false, 'Wyaris', 'chaotic-good', 'Lady of Swords.'),
+    ('danaris', false, 'Danaris', 'chaotic-neutral', 'Lady of Death.'),
+    ('vaharis', false, 'Vaharis', 'lawful-neutral', 'Lady of Judgement.'),
+    ('sylrineth', false, 'Sylrineth', 'chaotic-evil', 'Keeper of Forbidden Knowledge.'),
+    ('doh', true, 'Doh', 'lawful-neutral', 'God of Law.');
+  `);
+
+  await runSql(`Inserting deities articles...`, `INSERT OR IGNORE INTO entity_articles (id, entity_type, entity_id, title, body, position) VALUES
+    ('seed-deities-achiel-long_explanation', 'Deity', 'achiel', 'Long Explanation', 'Achiel is infinite in his brilliance, providing his light of mercy and righteousness upon this wretched world. All other gods bow to his magnificence and benevolence. Without his guidance, humanity would be left in darkness and ignorance.', 0),
+    ('seed-deities-idona-long_explanation', 'Deity', 'idona', 'Long Explanation', 'The patron goddess of and mother to Humankind. Her nurturing guidance shows us what we need to know to thrive. Those that worship Idona are numerous within Othlorin. She is primarily worshipped as Achiel''s Wife, deserving of respect and credence. There are some women who have dedicated their lives to interpreting the messages of the moon as those are what Idona intends.', 0),
+    ('seed-deities-ponat-long_explanation', 'Deity', 'ponat', 'Long Explanation', 'Ponat is most known for creating the impenetrable fortress in which Achiel resides within Benevos. Ponat''s direct followers are few, with only two dedicated sects of worship known in the world. They tend to be supported materially by the communities their fortresses defend.', 0),
+    ('seed-deities-sylrineth-long_explanation', 'Deity', 'sylrineth', 'Long Explanation', 'Syrineth is queen of the 666 layers of the abyss. There she hoards esoteric knowledge and hedonistic souls. Her many demons do her bidding.', 0);
   `);
 
   await runSql(`Normalizing seeded deity alignments...`, `UPDATE deities SET alignment = lower(replace(alignment, ' ', '-')) WHERE alignment IS NOT NULL;`);
 
-  await runSql(`Inserting events...`, `INSERT OR IGNORE INTO events (id, is_public, name, real_world_date, in_game_time_start, in_game_time_end, short_description, long_explanation) VALUES
-    ('coup-of-wavethorn', false, 'The Coup of Wavethorn', '2025-08-01', '0200200255_age-of-descent-default', '0200200260_age-of-descent-default', 'Rel, Cormac, Alann, and Durchir arrive in Othlorin at the port city of Wavethorn and upend the local government.', 'Approximately 200 years after the fall of Vokdjinn... A new adventuring party takes shape. Rel, Durchir, Alann, and Cormac come to Othlorin from Gatûn. Some seek the riches that lie in the ruins of the old elven homeland. They settle into Wavethorn, a merchant''s city on the edge of the sea. Before long, they are suspected of murder. Their confidant Bert Verinwort is later framed for a demonic ritual murder of several prominent figures in town, including his uncle Phil Verinwort. After being kidnapped by Wyvernfang bandits, the party understands the conspiracy to remove political threats to those that the Wyvernfang have installed on the council. Brae Novan and Daniel Hillstop are connected to the gang. After gathering evidence against these parties, the party clears a nearby dungeon of Wyvernfang and uses a massive amount of money they found to bankroll a coup of the government. The coup succeeds and a new, more balanced, three-council-oligarchy is implemented by Bert. This endeavor was made possible by an underground crime lord named Gereg. Due to his involvement, the party was obliged to put him into power on the Mercantile council. Brae and Daniel escaped execution by fleeing the town before the new regime was enacted.'),
-    ('night-of-spiders', false, 'The Night of Spiders', '2025-08-02', '0200200279_age-of-descent-default', '0200200282_age-of-descent-default', 'Rel, Cormac, Alann, and Durchir track down a bounty for the Adventurer''s Guild and uncover sinsiter evil.', 'Rel, Cormac, Alann, and Durchir join the Adventurer''s Guild! Their first quest is to bring three purported outlaws to justice. These women have been seen impersonating Winged Blades of Wyaris and harassing Ponat worshippers. The party tracks down the individuals and brings them to jail in Wavethorn. After doing this, they hear word that other adventurers from the guild is in trouble in the ruins of Aranil. Naturally they investigate. Upon entering, the party is subjected to a horrifying spider illusion dungeon. Walls of spiders with a horrifying human form flowing through them chase the party down endless halls. After finding and slaying a witch in a crimson robe, they save the weakened other party. They return to Wavethorn to find out that the trial of the three that they had captured was an absolute bloodbath. Every single person in the courtroom was killed. Seeking these three once again the party heads to some coastal caves. They find a strange and magical experimentation lab set up. The place is abandoned, save for a man composed of spiders. As Durchir strikes this man with his sword, he disintegrates part by part into tiny spiders and crawls apart.');
+  await runSql(`Inserting events...`, `INSERT OR IGNORE INTO events (id, is_public, name, real_world_date, in_game_time_start, in_game_time_end, short_description) VALUES
+    ('coup-of-wavethorn', false, 'The Coup of Wavethorn', '2025-08-01', '0200200255_age-of-descent-default', '0200200260_age-of-descent-default', 'Rel, Cormac, Alann, and Durchir arrive in Othlorin at the port city of Wavethorn and upend the local government.'),
+    ('night-of-spiders', false, 'The Night of Spiders', '2025-08-02', '0200200279_age-of-descent-default', '0200200282_age-of-descent-default', 'Rel, Cormac, Alann, and Durchir track down a bounty for the Adventurer''s Guild and uncover sinsiter evil.');
+  `);
+
+  await runSql(`Inserting events articles...`, `INSERT OR IGNORE INTO entity_articles (id, entity_type, entity_id, title, body, position) VALUES
+    ('seed-events-coup-of-wavethorn-long_explanation', 'Event', 'coup-of-wavethorn', 'Long Explanation', 'Approximately 200 years after the fall of Vokdjinn... A new adventuring party takes shape. Rel, Durchir, Alann, and Cormac come to Othlorin from Gatûn. Some seek the riches that lie in the ruins of the old elven homeland. They settle into Wavethorn, a merchant''s city on the edge of the sea. Before long, they are suspected of murder. Their confidant Bert Verinwort is later framed for a demonic ritual murder of several prominent figures in town, including his uncle Phil Verinwort. After being kidnapped by Wyvernfang bandits, the party understands the conspiracy to remove political threats to those that the Wyvernfang have installed on the council. Brae Novan and Daniel Hillstop are connected to the gang. After gathering evidence against these parties, the party clears a nearby dungeon of Wyvernfang and uses a massive amount of money they found to bankroll a coup of the government. The coup succeeds and a new, more balanced, three-council-oligarchy is implemented by Bert. This endeavor was made possible by an underground crime lord named Gereg. Due to his involvement, the party was obliged to put him into power on the Mercantile council. Brae and Daniel escaped execution by fleeing the town before the new regime was enacted.', 0),
+    ('seed-events-night-of-spiders-long_explanation', 'Event', 'night-of-spiders', 'Long Explanation', 'Rel, Cormac, Alann, and Durchir join the Adventurer''s Guild! Their first quest is to bring three purported outlaws to justice. These women have been seen impersonating Winged Blades of Wyaris and harassing Ponat worshippers. The party tracks down the individuals and brings them to jail in Wavethorn. After doing this, they hear word that other adventurers from the guild is in trouble in the ruins of Aranil. Naturally they investigate. Upon entering, the party is subjected to a horrifying spider illusion dungeon. Walls of spiders with a horrifying human form flowing through them chase the party down endless halls. After finding and slaying a witch in a crimson robe, they save the weakened other party. They return to Wavethorn to find out that the trial of the three that they had captured was an absolute bloodbath. Every single person in the courtroom was killed. Seeking these three once again the party heads to some coastal caves. They find a strange and magical experimentation lab set up. The place is abandoned, save for a man composed of spiders. As Durchir strikes this man with his sword, he disintegrates part by part into tiny spiders and crawls apart.', 0);
   `);
 
   await runSql(`Inserting event sequence...`, `INSERT OR IGNORE INTO event_sequence (earlier_id, later_id, visibility_direction) VALUES
     ('coup-of-wavethorn', 'night-of-spiders', 'both');
   `);
 
-  await runSql(`Inserting items...`, `INSERT OR IGNORE INTO items (id, is_public, name, short_description, long_explanation) VALUES
-    ('cormacs-spellbook', false, 'Cormac''s Spellbook', 'The first spellbook belonging to Cormac.', NULL),
-    ('rels-spellbook', false, 'Rel''s Spellbook', 'The first spellbook belonging to Releas.', 'Rel was afforded the best spells his mentor could afford to show him, as Rel was his most promising (and most morally evolved) of his students.'),
-    ('narisse-amulet', false, 'Nar''isse Amulet', 'A green glass chunk fastened to a leather neck strap by thin copper wire.', 'Expending a charge allows the user to completely blend in to natural settings if they remain completely still. 3 charges remain.'),
-    ('pollys-spellbook', false, 'Polly''s Spellbook', 'The first spellbook belonging to Polly.', 'This spellbook is a relic of a mysterious order of mages.');
+  await runSql(`Inserting items...`, `INSERT OR IGNORE INTO items (id, is_public, name, short_description) VALUES
+    ('cormacs-spellbook', false, 'Cormac''s Spellbook', 'The first spellbook belonging to Cormac.'),
+    ('rels-spellbook', false, 'Rel''s Spellbook', 'The first spellbook belonging to Releas.'),
+    ('narisse-amulet', false, 'Nar''isse Amulet', 'A green glass chunk fastened to a leather neck strap by thin copper wire.'),
+    ('pollys-spellbook', false, 'Polly''s Spellbook', 'The first spellbook belonging to Polly.');
   `);
 
-  await runSql(`Inserting organizations...`, `INSERT OR IGNORE INTO organizations (id, is_public, name, type, established, disbanded, short_description, long_explanation) VALUES
-    ('church-of-achiels-light', true, 'Church of Achiel''s Light', 'religious', NULL, NULL, 'The main church of Achiel.', NULL),
-    ('order-of-the-iron-duch', false, 'The Order of the Iron Düch', 'adventuring-party', NULL, NULL, 'A party of heroes.', NULL),
-    ('orphans-of-lundgren', false, 'The Orphans of Lundgren', 'adventuring-party', NULL, NULL, 'A duo of misfits helping the citizens of Lundgren.', NULL),
-    ('wyvernfang', false, 'Wyvernfang', 'gang', NULL, NULL, 'A bandit group based around Wavethorn.', NULL),
-    ('three-sisters', false, 'The Three Sisters', 'pantheon', NULL, NULL, 'The Three Sister Goddesses.', NULL),
-    ('achielan-pantheon', true, 'Achielan Pantheon', 'pantheon', NULL, NULL, 'The primary deities worshipped by humans.', NULL),
-    ('ancient-elven-pantheon', false, 'The Ancient Elven Pantheon', 'pantheon', NULL, NULL, 'The primary deities worshipped by the ancient elves.', NULL),
-    ('adventurers-guild', false, 'The Adventurer''s Guild', 'guild', NULL, NULL, 'A guild for adventurers in Novafell and Wavethorn.', NULL);
+  await runSql(`Inserting items articles...`, `INSERT OR IGNORE INTO entity_articles (id, entity_type, entity_id, title, body, position) VALUES
+    ('seed-items-rels-spellbook-long_explanation', 'Item', 'rels-spellbook', 'Long Explanation', 'Rel was afforded the best spells his mentor could afford to show him, as Rel was his most promising (and most morally evolved) of his students.', 0),
+    ('seed-items-narisse-amulet-long_explanation', 'Item', 'narisse-amulet', 'Long Explanation', 'Expending a charge allows the user to completely blend in to natural settings if they remain completely still. 3 charges remain.', 0),
+    ('seed-items-pollys-spellbook-long_explanation', 'Item', 'pollys-spellbook', 'Long Explanation', 'This spellbook is a relic of a mysterious order of mages.', 0);
   `);
 
-  await runSql(`Inserting places...`, `INSERT OR IGNORE INTO places (id, is_public, name, type, short_description, establishments, long_explanation) VALUES
-    ('the-universe', false, 'The Universe', 'universe', 'Everything in existence.', NULL, NULL),
-    ('material-plane', false, 'The Material Plane', 'plane', 'The plane of standard physical existence.', NULL, NULL),
-    ('the-world', true, 'The World', 'planet', 'The world of mists.', NULL, NULL),
-    ('othlorin', true, 'Othlorin', 'continent', 'The old land of the elves, now a rapidly burgeoning human territory.', NULL, NULL),
-    ('wavethorn', true, 'Wavethorn', 'city-state', 'A city-state on the coast.', NULL, NULL),
-    ('itholis', true, 'Itholis', 'country', 'The largest country in Othlorin, composed of 6 Counties.', NULL, NULL),
-    ('weinmere', true, 'Weinmere', 'region', 'A county in Itholis. Ruled over by Count Jirakby', NULL, NULL),
-    ('tempusfen', true, 'Tempusfen', 'region', 'A former county in Itholis. Composed of swamps and misty forests.', NULL, NULL),
-    ('anash', false, 'Anash', 'city', 'A city in the Weinmere.', NULL, NULL),
-    ('lundgren', false, 'Lundgren', 'town', 'A quiet logging town settled on the edge of the Misty Marsh.', '*The Sneaking Squirrel*\nRun by Angeline and Martin Acorn, this is the only inn Lundgren has to offer.', NULL);
+  await runSql(`Inserting organizations...`, `INSERT OR IGNORE INTO organizations (id, is_public, name, type, established, disbanded, short_description) VALUES
+    ('church-of-achiels-light', true, 'Church of Achiel''s Light', 'religious', NULL, NULL, 'The main church of Achiel.'),
+    ('order-of-the-iron-duch', false, 'The Order of the Iron Düch', 'adventuring-party', NULL, NULL, 'A party of heroes.'),
+    ('orphans-of-lundgren', false, 'The Orphans of Lundgren', 'adventuring-party', NULL, NULL, 'A duo of misfits helping the citizens of Lundgren.'),
+    ('wyvernfang', false, 'Wyvernfang', 'gang', NULL, NULL, 'A bandit group based around Wavethorn.'),
+    ('three-sisters', false, 'The Three Sisters', 'pantheon', NULL, NULL, 'The Three Sister Goddesses.'),
+    ('achielan-pantheon', true, 'Achielan Pantheon', 'pantheon', NULL, NULL, 'The primary deities worshipped by humans.'),
+    ('ancient-elven-pantheon', false, 'The Ancient Elven Pantheon', 'pantheon', NULL, NULL, 'The primary deities worshipped by the ancient elves.'),
+    ('adventurers-guild', false, 'The Adventurer''s Guild', 'guild', NULL, NULL, 'A guild for adventurers in Novafell and Wavethorn.');
+  `);
+
+  await runSql(`Inserting places...`, `INSERT OR IGNORE INTO places (id, is_public, name, type, short_description) VALUES
+    ('the-universe', false, 'The Universe', 'universe', 'Everything in existence.'),
+    ('material-plane', false, 'The Material Plane', 'plane', 'The plane of standard physical existence.'),
+    ('the-world', true, 'The World', 'planet', 'The world of mists.'),
+    ('othlorin', true, 'Othlorin', 'continent', 'The old land of the elves, now a rapidly burgeoning human territory.'),
+    ('wavethorn', true, 'Wavethorn', 'city-state', 'A city-state on the coast.'),
+    ('itholis', true, 'Itholis', 'country', 'The largest country in Othlorin, composed of 6 Counties.'),
+    ('weinmere', true, 'Weinmere', 'region', 'A county in Itholis. Ruled over by Count Jirakby'),
+    ('tempusfen', true, 'Tempusfen', 'region', 'A former county in Itholis. Composed of swamps and misty forests.'),
+    ('anash', false, 'Anash', 'city', 'A city in the Weinmere.'),
+    ('lundgren', false, 'Lundgren', 'town', 'A quiet logging town settled on the edge of the Misty Marsh.');
+  `);
+
+  await runSql(`Inserting places articles...`, `INSERT OR IGNORE INTO entity_articles (id, entity_type, entity_id, title, body, position) VALUES
+    ('seed-places-lundgren-establishments', 'Place', 'lundgren', 'Establishments', '*The Sneaking Squirrel*\nRun by Angeline and Martin Acorn, this is the only inn Lundgren has to offer.', 1);
   `);
 
   await runSql(`Inserting place containment...`, `INSERT OR IGNORE INTO place_containment (child_id, parent_id, visibility_direction) VALUES
@@ -154,15 +183,15 @@ async function main() {
     ('lundgren', 'tempusfen', 'both');
   `);
 
-  await runSql(`Inserting spells...`, `INSERT OR IGNORE INTO spells (id, is_public, type, name, level, school, casting_time, range, components, materials, duration, description) VALUES
-    ('fireball', true, 'arcane', 'Fireball', 3, 'Evocation', '1 action', '150 feet', 'V,S,M', 'Bat guano.','Instantaneous', 'A bright streak flashes to a point you choose.'),
-    ('raise-dead', true, 'divine', 'Raise Dead', 5, NULL, '1 hour', 'Touch', 'V, S, M', 'Mummy wrappings, some kind of salve.', 'Instantaneous', 'Return a dead creature to life.'),
-    ('lightning-bolt', true, 'arcane', 'Lightning Bolt', 3, 'Evocation', '1 action', '100 feet', 'V,S,M', 'A small bit of fulgurite.', 'Instantaneous', 'A stroke of lightning forming a line 100 feet long and 5 feet wide blasts out from you.'),
-    ('healing-word', true, 'divine', 'Healing Word', 1, NULL, '1 bonus action', '60 feet', NULL, NULL, 'Instantaneous', 'A creature of your choice that you can see within range regains hit points.'),
-    ('mage-hand', true, 'arcane', 'Mage Hand', 0, 'Conjuration', '1 action', '30 feet', 'V,S', NULL, '1 minute', 'A spectral hand appears and can manipulate objects.'),
-    ('audible-glamer', true, 'arcane', 'Audible Glamer', 1, 'Illusion', '1 action', '30 feet', 'V,S', NULL, '1 minute', 'Creates a sound that can be heard up to 100 feet away.'),
-    ('change-self', true, 'arcane', 'Change Self', 1, 'Illusion', '1 action', 'Self', 'V,S', NULL, '1 hour', 'You assume a different form.'),
-    ('magic-missile', true, 'arcane', 'Magic Missile', 1, 'Evocation', '1 action', '120 feet', 'V,S', NULL, 'Instantaneous', 'Creates three glowing darts of magical force. 1d4+1 damage per bolt.');
+  await runSql(`Inserting spells...`, `INSERT OR IGNORE INTO spells (id, is_public, type, name, level, school, casting_time, range, components, materials, duration, short_description, details) VALUES
+    ('fireball', true, 'arcane', 'Fireball', 3, 'Evocation', '1 action', '150 feet', 'V,S,M', 'Bat guano.', 'Instantaneous', 'A bright streak flashes to a point you choose.', 'A bright streak flashes to a point you choose.'),
+    ('raise-dead', true, 'divine', 'Raise Dead', 5, NULL, '1 hour', 'Touch', 'V, S, M', 'Mummy wrappings, some kind of salve.', 'Instantaneous', 'Return a dead creature to life.', 'Return a dead creature to life.'),
+    ('lightning-bolt', true, 'arcane', 'Lightning Bolt', 3, 'Evocation', '1 action', '100 feet', 'V,S,M', 'A small bit of fulgurite.', 'Instantaneous', 'A stroke of lightning forming a line 100 feet long and 5 feet wide blasts out from you.', 'A stroke of lightning forming a line 100 feet long and 5 feet wide blasts out from you.'),
+    ('healing-word', true, 'divine', 'Healing Word', 1, NULL, '1 bonus action', '60 feet', NULL, NULL, 'Instantaneous', 'A creature of your choice that you can see within range regains hit points.', 'A creature of your choice that you can see within range regains hit points.'),
+    ('mage-hand', true, 'arcane', 'Mage Hand', 0, 'Conjuration', '1 action', '30 feet', 'V,S', NULL, '1 minute', 'A spectral hand appears and can manipulate objects.', 'A spectral hand appears and can manipulate objects.'),
+    ('audible-glamer', true, 'arcane', 'Audible Glamer', 1, 'Illusion', '1 action', '30 feet', 'V,S', NULL, '1 minute', 'Creates a sound that can be heard up to 100 feet away.', 'Creates a sound that can be heard up to 100 feet away.'),
+    ('change-self', true, 'arcane', 'Change Self', 1, 'Illusion', '1 action', 'Self', 'V,S', NULL, '1 hour', 'You assume a different form.', 'You assume a different form.'),
+    ('magic-missile', true, 'arcane', 'Magic Missile', 1, 'Evocation', '1 action', '120 feet', 'V,S', NULL, 'Instantaneous', 'Creates three glowing darts of magical force. 1d4+1 damage per bolt.', 'Creates three glowing darts of magical force. 1d4+1 damage per bolt.');
   `);
 
   await runSql(`Inserting spheres...`, `INSERT OR IGNORE INTO spheres (id, is_public, name, short_description) VALUES
