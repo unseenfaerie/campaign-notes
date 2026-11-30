@@ -9,6 +9,7 @@ const eventSequenceMigration = require('../../migrations/009-event-sequence');
 const timelineMigration = require('../../migrations/010-relation-timelines');
 const characterDirectionMigration = require('../../migrations/011-character-relationship-direction');
 const articleMigration = require('../../migrations/012-entity-articles');
+const articleAuditMigration = require('../../migrations/013-article-audit');
 
 function run(database, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -76,6 +77,16 @@ describe('MigrationService', () => {
         expect(await get(database, `SELECT proposed_changes FROM edit_proposals WHERE id = 7`))
             .toEqual({ proposed_changes: '{"establishments":"Proposed"}' });
         expect(await get(database, `SELECT name FROM sqlite_master WHERE name = 'entity_articles'`)).toBeNull();
+    });
+
+    it('adds empty audit fields without changing existing articles', async () => {
+        await run(database, `CREATE TABLE entity_articles (id TEXT PRIMARY KEY, title TEXT, body TEXT)`);
+        await run(database, "INSERT INTO entity_articles VALUES ('one', 'History', 'Text')");
+        const service = new MigrationService(database, { expectedVersion: 13, migrations: [articleAuditMigration] });
+        await service.applyLatest();
+        expect(await get(database, 'SELECT * FROM entity_articles')).toEqual({
+            id: 'one', title: 'History', body: 'Text', last_edited_by: null, last_edited_at: null,
+        });
     });
 
     it('applies the v1 baseline once and is idempotent', async () => {

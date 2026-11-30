@@ -603,10 +603,12 @@ router.post('/proposals/:proposalId/accept', async (req, res) => {
                         const id = proposal.target_key[def.idField];
                         const record = await service.getOne(proposal.resource_name, proposal.target_key);
                         if (!record) throw new Error('Article parent does not exist');
-                        await replaceArticles(database, proposal.resource_name, id, articles);
-                        await service.update(proposal.resource_name, proposal.target_key, changes, {
-                            actorUsername: proposer ? proposer.username : undefined,
-                        });
+                        await replaceArticles(database, proposal.resource_name, id, articles, proposer?.username);
+                        if (Object.keys(changes).length) {
+                            await service.update(proposal.resource_name, proposal.target_key, changes, {
+                                actorUsername: proposer ? proposer.username : undefined,
+                            });
+                        }
                         const result = await runArticleSql(database, `UPDATE edit_proposals
                             SET status = 'accepted', reviewed_by = ?, reviewed_at = ? WHERE id = ? AND status = 'pending'`,
                         [req.auth.userId, new Date().toISOString(), proposal.id]);
@@ -955,7 +957,7 @@ async function handleEntityProposal(req, res) {
                 changes.articles = validateArticles(articles);
             }
             const current = articles !== undefined || pending?.proposed_changes?.articles !== undefined
-                ? { ...record, articles: await getArticles(entityName, idValue) } : record;
+                ? { ...record, articles: (await getArticles(entityName, idValue)).map(({ id, title, body }) => ({ id, title, body })) } : record;
             const diff = diffAgainstCurrent({ ...(pending?.proposed_changes || {}), ...changes }, current);
             if (diff.articles && JSON.stringify(diff.articles) === JSON.stringify(current.articles)) delete diff.articles;
             if (isAmendment) {
@@ -998,16 +1000,16 @@ router.patch('/:entityRoute/:id/articles', async (req, res) => {
         const { entityName, idField, idValue } = getEntityLookup(req.params);
         if (entityName === 'Alias') throw new Error('Invalid articles: aliases cannot have articles');
         const articles = validateArticles(req.body);
-        await withProposalMutationLock(async () => {
+        const updatedArticles = await withProposalMutationLock(async () => {
             await assertNoPendingProposal(entityName, buildEntityTargetKey(idField, idValue));
-            await withArticleTransaction(async (database) => {
+            return withArticleTransaction(async (database) => {
                 const service = createManifestCrudService(domainManifest, database);
                 if (!await service.getOne(entityName, { [idField]: idValue })) throw new Error('Article parent does not exist');
-                await replaceArticles(database, entityName, idValue, articles);
-                await service.update(entityName, { [idField]: idValue }, {}, { actorUsername: req.auth.username });
+                await replaceArticles(database, entityName, idValue, articles, req.auth.username);
+                return getArticles(entityName, idValue, database);
             });
         });
-        return res.json(articles);
+        return res.json(updatedArticles);
     } catch (err) {
         const httpErr = toHttpError(err);
         return res.status(httpErr.status).json({ error: httpErr.message });

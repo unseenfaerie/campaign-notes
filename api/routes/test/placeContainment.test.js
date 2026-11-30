@@ -8,6 +8,7 @@ const { db } = require('../../data/db');
 const { buildAllCreateTableSql } = require('../../data/schemaBuilder');
 const proposalMigration = require('../../migrations/002-audit-and-proposals');
 const articleMigration = require('../../migrations/012-entity-articles');
+const articleAuditMigration = require('../../migrations/013-article-audit');
 const containmentMigration = require('../../migrations/008-place-containment');
 const router = require('../domainRouter');
 
@@ -28,6 +29,7 @@ beforeAll(async () => {
     await run('CREATE TABLE user_character_anchors (character_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL)');
     await proposalMigration.up(db);
     await articleMigration.up(db);
+    await articleAuditMigration.up(db);
     await containmentMigration.up(db);
 });
 

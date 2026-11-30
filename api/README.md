@@ -52,6 +52,8 @@ those fields or a spell's old `description`; accept, reject, or revoke the
 listed proposals before retrying. Existing spells receive `[Summary needed]`
 as their short description; replace these placeholders after deployment.
 Spell descriptions become required `details`.
+Migration 13 adds independent article audit stamps. Existing article editors
+cannot be determined reliably, so those stamps remain empty until edited.
 
 ## Offline campaign export
 
@@ -143,9 +145,13 @@ into the proposal; restoring every field withdraws it and releases the entity
 lock. A changed or resolved proposal returns 409.
 
 `GET /api/:entityRoute/:id/full` includes ordered entity `articles` as
-`{ id, title, body }` objects when the entity is fully visible. DMs replace
+`{ id, title, body, last_edited_by, last_edited_at }` objects when the entity is fully visible. DMs replace
 the collection with `PATCH /api/:entityRoute/:id/articles`; players can
-propose an `articles` replacement in the entity proposal. IDs must be unique
+propose an `articles` replacement in the entity proposal. Write objects contain
+only `id`, `title`, and `body`; audit fields are server-managed. Creating or
+changing an article's title or body credits its editor (or the proposer on
+approval); reordering does not change stamps. Article-only edits do not change
+the entity's core stamp. IDs must be unique
 and remain stable when an article is edited or moved. Articles inherit their
 parent's visibility; per-article secrecy is not implemented. Aliases do not
 have articles or summaries. The canonical articles are individual database

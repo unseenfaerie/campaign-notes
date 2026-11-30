@@ -124,7 +124,7 @@ test('renders flat related type sections and keeps incoming relations distinct',
     assert.ok(sectionTags.every(([tag]) => /\sopen(?:\s|>)/.test(tag)))
     assert.ok(html.indexOf('New Related Entity') > html.indexOf('Related Characters (Incoming)'))
     assert.match(html, /Related Characters<\/span><span class="badge">1<\/span>.*?<button[^>]*aria-label="Add related Characters"[^>]*aria-expanded="false"[^>]*>\s*\+\s*<\/button>/)
-    assert.equal((html.match(/class="related-section-add-button"/g) || []).length, 2)
+    assert.equal((html.match(/aria-label="Add related [^"]+"/g) || []).length, 2)
     assert.match(html, /class="is-collapsible section-heading-row related-record-heading".*aria-label="Collapse details".*Ally/s)
     editor.toggleAddForm('characters')
     assert.equal(editor.openAddFormRoute.value, 'characters')
@@ -297,6 +297,20 @@ test('places the editor beside the name even without additional exposition and h
     assert.doesNotMatch(locked.html, /Edit name and exposition/)
 })
 
+test('shows an empty main content section to editors and opens it when adding an article', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const empty = await renderDetail()
+    assert.match(empty.html, /Main Content<\/span><span class="badge">0<\/span>.*?aria-label="Add article"[^>]*>\s*\+\s*<\/button>/s)
+    const section = { open: false }
+    empty.editor.startEditArticle(undefined, { currentTarget: { closest: () => section } })
+    assert.equal(section.open, true)
+    assert.equal(empty.editor.draftArticles.value.length, 1)
+
+    const locked = await renderDetail(null, { locked: true })
+    assert.doesNotMatch(locked.html, /Main Content|aria-label="Add article"/)
+})
+
 test('edits one article at a time and proposes its reordered collection', async () => {
     role = 'player'
     await auth.login('user', 'password')
@@ -305,11 +319,11 @@ test('edits one article at a time and proposes its reordered collection', async 
         { id: 'two', title: 'Later years', body: 'A continuation' },
     ]
     const display = await renderDetail(null, { articles })
-    assert.match(display.html, /Early years.*Edit Early years.*A beginning.*Later years.*Edit Later years.*A continuation/s)
+    assert.match(display.html, /Main Content<\/span><span class="badge">2<\/span>.*?aria-label="Add article".*?\+.*?Early years.*Edit Early years.*A beginning.*Later years.*Edit Later years.*A continuation/s)
     const { editor, html } = await renderDetail(null, { articles }, [], null, (editor) => editor.startEditArticle('two'))
     assert.match(html, /aria-label="Edit Early years"[^>]*disabled/)
     assert.match(html, /Article title.*Later years.*Article text/s)
-    assert.match(html, /disabled[^>]*>Add article/)
+    assert.match(html, /aria-label="Add article"[^>]*disabled/)
     editor.startEditArticle('one')
     assert.equal(editor.editingArticleId.value, 'two')
     editor.moveArticle(1, -1)
@@ -322,6 +336,35 @@ test('edits one article at a time and proposes its reordered collection', async 
             { id: 'one', title: 'Early years', body: 'A beginning' },
         ],
     })
+})
+
+test('shows independent accepted stamps in the core box and each article, including proposed views', async () => {
+    role = 'player'
+    await auth.login('user', 'password')
+    const articles = [
+        { id: 'one', title: 'History', body: 'Original', last_edited_by: 'Alice', last_edited_at: '2026-01-01T00:00:00Z' },
+        { id: 'two', title: 'Legends', body: 'More', last_edited_by: 'Bob', last_edited_at: '2026-01-02T00:00:00Z' },
+    ]
+    const proposal = {
+        id: 7, proposedById: 'user',
+        proposedChanges: { articles: [{ id: 'one', title: 'History', body: 'Draft' }, { id: 'new', title: 'New', body: 'Draft' }] },
+    }
+    const { html, editor } = await renderDetail(null, {
+        articles, last_edited_by: 'CoreEditor', last_edited_at: '2026-01-03T00:00:00Z', pendingProposal: proposal,
+    })
+    assert.match(html, /class="entity-facts".*?Last edited by CoreEditor.*?class="entity-detail-content"/s)
+    assert.match(html, /History.*?Draft.*?Last edited by Alice.*?New.*?Draft/s)
+    assert.doesNotMatch(html, /Last edited by Bob/)
+    editor.startEditArticle('one')
+    editor.draftArticles.value[0].body = 'Updated'
+    requests = []
+    await editor.saveEdit()
+    assert.deepEqual(JSON.parse(requests[0].options.body).changes.articles, [
+        { id: 'one', title: 'History', body: 'Updated' }, { id: 'new', title: 'New', body: 'Draft' },
+    ])
+    const accepted = await renderDetail(null, { articles, pendingProposal: proposal }, [], null,
+        (state) => state.setViewMode('entity', 'accepted'))
+    assert.match(accepted.html, /History.*?Last edited by Alice.*?Legends.*?Last edited by Bob/s)
 })
 
 test('adds, validates, removes and cancels articles without changing saved data prematurely', async () => {
@@ -411,6 +454,8 @@ test('amends the author proposal using proposed articles and locks other editors
         editor.startEditArticle('one')
     })
     assert.match(html, /type="checkbox"[^>]*disabled[^>]*>[\s\S]*Show proposed changes/)
+    assert.match(html, /class="proposal-banner">[\s\S]*Show proposed changes/)
+    assert.match(html, /class="button-group">[\s\S]*Show proposed changes[\s\S]*Revoke/)
     assert.equal(editor.getViewMode('entity'), 'proposed')
     assert.equal(editor.draftArticles.value[0].title, 'Proposed')
     editor.startEditExpositoryField('details')
@@ -424,7 +469,11 @@ test('amends the author proposal using proposed articles and locks other editors
     })
 
     const otherAuthor = await renderDetail(null, { articles, pendingProposal: { ...proposal, proposedById: 'other' } })
+    assert.match(otherAuthor.html, /Main Content<\/span><span class="badge">2<\/span>/)
     assert.doesNotMatch(otherAuthor.html, /Edit Accepted|Edit Proposed|Add article/)
+    const accepted = await renderDetail(null, { articles, pendingProposal: { ...proposal, proposedById: 'other' } }, [], null,
+        (editor) => editor.setViewMode('entity', 'accepted'))
+    assert.match(accepted.html, /Main Content<\/span><span class="badge">1<\/span>/)
     const removed = await renderDetail(null, {
         articles, pendingProposal: { ...proposal, proposedChanges: { articles: [] } },
     }, [], null, (editor) => editor.setViewMode('entity', 'accepted'))

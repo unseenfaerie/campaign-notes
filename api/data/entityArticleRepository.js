@@ -18,28 +18,33 @@ function all(database, sql, params = []) {
 }
 
 async function getArticles(entityType, entityId, database = db) {
-    return all(database, `SELECT id, title, body FROM entity_articles
+    return all(database, `SELECT id, title, body, last_edited_by, last_edited_at FROM entity_articles
         WHERE entity_type = ? AND entity_id = ? ORDER BY position, id`, [entityType, entityId]);
 }
 
-async function replaceArticles(database, entityType, entityId, input) {
+async function replaceArticles(database, entityType, entityId, input, actorUsername) {
+    if (!actorUsername) throw new Error('Article editor is required');
     const articles = validateArticles(input);
     const existing = await getArticles(entityType, entityId, database);
-    const ownedIds = new Set(existing.map((article) => article.id));
+    const owned = new Map(existing.map((article) => [article.id, article]));
     for (const article of articles) {
-        if (!ownedIds.has(article.id)) {
+        if (!owned.has(article.id)) {
             const conflicts = await all(database, 'SELECT id FROM entity_articles WHERE id = ?', [article.id]);
             if (conflicts.length) throw new Error('Invalid article: ID belongs to another entity');
         }
     }
+    const editedAt = new Date().toISOString();
     for (const [position, article] of articles.entries()) {
-        if (ownedIds.has(article.id)) {
-            await run(database, `UPDATE entity_articles SET title = ?, body = ?, position = ?
+        const previous = owned.get(article.id);
+        if (previous) {
+            const changed = previous.title !== article.title || previous.body !== article.body;
+            await run(database, `UPDATE entity_articles SET title = ?, body = ?, position = ?, last_edited_by = ?, last_edited_at = ?
                 WHERE id = ? AND entity_type = ? AND entity_id = ?`,
-            [article.title, article.body, position, article.id, entityType, entityId]);
+            [article.title, article.body, position, changed ? actorUsername : previous.last_edited_by,
+                changed ? editedAt : previous.last_edited_at, article.id, entityType, entityId]);
         } else {
-            await run(database, `INSERT INTO entity_articles (id, entity_type, entity_id, title, body, position)
-                VALUES (?, ?, ?, ?, ?, ?)`, [article.id, entityType, entityId, article.title, article.body, position]);
+            await run(database, `INSERT INTO entity_articles (id, entity_type, entity_id, title, body, position, last_edited_by, last_edited_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [article.id, entityType, entityId, article.title, article.body, position, actorUsername, editedAt]);
         }
     }
     const retained = new Set(articles.map((article) => article.id));

@@ -633,14 +633,14 @@ a:hover {
     cursor: not-allowed;
 }
 
-.detail-article-section .collapsible-heading::before {
+.detail-article-section > summary .collapsible-heading::before {
     content: '▸';
     display: inline-block;
     font-size: 0.8rem;
     transition: transform 0.15s ease;
 }
 
-.detail-article-section[open] .collapsible-heading::before {
+.detail-article-section[open] > summary .collapsible-heading::before {
     transform: rotate(90deg);
 }
 
@@ -679,6 +679,10 @@ a:hover {
 
 .related-record-heading.is-collapsible {
     cursor: pointer;
+}
+
+.main-content-article > summary {
+    font-size: 1.06rem;
 }
 
 .related-record h4 {
@@ -1119,6 +1123,10 @@ a:hover {
     margin-top: 0;
     width: auto;
     padding: 0.6rem 1.1rem;
+}
+
+.proposal-banner .proposal-view-toggle {
+    margin-top: 0;
 }
 
 .proposal-view-toggle {

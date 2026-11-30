@@ -150,10 +150,18 @@ const isEntityLocked = computed(() => Boolean(fullData.value?.entity.locked))
 const effectiveEntity = computed(() =>
   fullData.value ? withProposalView(fullData.value.entity, entityPendingProposal.value, 'entity') : {}
 )
-const entityArticles = computed<EntityArticle[]>(() => {
-  const value = effectiveEntity.value.articles
-  return Array.isArray(value) ? value : []
-})
+function articlesWithAcceptedStamps(value: unknown): EntityArticle[] {
+  if (!Array.isArray(value)) return []
+  const accepted = fullData.value?.entity.articles
+  const acceptedById = new Map<string, EntityArticle>(
+    Array.isArray(accepted) ? accepted.map((article: EntityArticle) => [article.id, article]) : []
+  )
+  return value.map((article: EntityArticle) => {
+    const original = acceptedById.get(article.id)
+    return { ...article, last_edited_by: original?.last_edited_by, last_edited_at: original?.last_edited_at }
+  })
+}
+const entityArticles = computed<EntityArticle[]>(() => articlesWithAcceptedStamps(effectiveEntity.value.articles))
 const displayedArticles = computed(() =>
   editingEntitySection.value === 'article' ? draftArticles.value : entityArticles.value
 )
@@ -1069,7 +1077,7 @@ function canEditArticle(id: string): boolean {
 function startEditArticle(id?: string, event?: Event) {
   if (isEditing.value || entityEditorBusy.value || !canEditArticles.value || (id && !canEditArticle(id))) return
   const articles = editableEntityRecord().articles
-  draftArticles.value = Array.isArray(articles) ? articles.map((article: EntityArticle) => ({ ...article })) : []
+  draftArticles.value = articlesWithAcceptedStamps(articles)
   originalArticles.value = draftArticles.value.map((article) => ({ ...article }))
   editFields.value = []
   editValues.value = {}
@@ -1134,7 +1142,7 @@ async function saveEdit() {
     }
     const articlesChanged = editingEntitySection.value === 'article' &&
       JSON.stringify(articles) !== JSON.stringify(originalArticles.value)
-    if (articlesChanged && !auth.isAdmin.value) payload.articles = articles
+    if (articlesChanged && !auth.isAdmin.value) payload.articles = articles.map(({ id, title, body }) => ({ id, title, body }))
     if (Object.keys(payload).length > 0) {
       if (auth.isAdmin.value) {
         const updated = await updateEntity(props.entityRoute, props.id, payload)
@@ -1311,7 +1319,15 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           @accept="acceptPendingProposal(entityPendingProposal)"
           @reject="rejectPendingProposal(entityPendingProposal)"
           @revoke="revokePendingProposal(entityPendingProposal)"
-        />
+        >
+          <template #view-toggle>
+            <ProposalViewToggle
+              :model-value="getViewMode('entity')"
+              :disabled="isEditing"
+              @update:model-value="(mode) => setViewMode('entity', mode)"
+            />
+          </template>
+        </ProposalBanner>
         <p v-if="entityPendingProposal && isProposalAuthor(entityPendingProposal)" class="field-hint">
           You can continue editing this proposal until the DM reviews it. Restoring all fields to their accepted values withdraws it.
         </p>
@@ -1428,6 +1444,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
               </template>
             </template>
           </FieldList>
+          <LastEditedStamp :by="(fullData.entity as any).last_edited_by" :at="(fullData.entity as any).last_edited_at" />
         </div>
         <div ref="entityDetailContent" class="entity-detail-content">
           <div v-if="entityExpositoryFields.length > 0 || canEditEntityExposition || editingEntitySection === 'exposition'" class="entity-long-description">
@@ -1493,13 +1510,6 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
             </form>
           </div>
 
-        <ProposalViewToggle
-          v-if="entityPendingProposal"
-          :model-value="getViewMode('entity')"
-          :disabled="isEditing"
-          @update:model-value="(mode) => setViewMode('entity', mode)"
-        />
-
       <template v-for="field in visibleEntityExpositionFields" :key="field.name">
         <details
           class="collapsible article-section detail-article-section"
@@ -1533,8 +1543,27 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
         </details>
       </template>
 
-      <details v-for="(article, index) in displayedArticles" :key="article.id" class="collapsible article-section detail-article-section" open>
-        <summary class="inline-edit-heading">
+      <CollapseSection
+        v-if="displayedArticles.length > 0 || canEditArticles"
+        class="article-section detail-article-section"
+        title="Main Content"
+        :count="displayedArticles.length"
+        :initially-open="true"
+      >
+        <template v-if="canEditArticles" #header-actions>
+          <button
+            type="button"
+            class="related-section-add-button"
+            aria-label="Add article"
+            title="Add article"
+            :disabled="isEditing || entityEditorBusy"
+            @click="startEditArticle(undefined, $event)"
+          >
+            +
+          </button>
+        </template>
+      <details v-for="(article, index) in displayedArticles" :key="article.id" class="collapsible detail-article-section main-content-article related-record" open>
+        <summary class="inline-edit-heading related-record-heading">
           <span class="collapsible-heading">{{ article.title || 'New article' }}</span>
           <EditButton
             v-if="canEditArticles"
@@ -1573,12 +1602,10 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
             <p v-if="saveError" class="status-card error" role="alert">{{ saveError }}</p>
           </form>
           <p v-else><LinkifiedText :text="article.body" /></p>
+          <LastEditedStamp :by="article.last_edited_by" :at="article.last_edited_at" />
         </div>
       </details>
-
-      <button v-if="canEditArticles" type="button" class="secondary-button article-section" :disabled="isEditing || entityEditorBusy" @click="startEditArticle()">Add article</button>
-
-      <LastEditedStamp :by="(fullData.entity as any).last_edited_by" :at="(fullData.entity as any).last_edited_at" />
+      </CollapseSection>
 
       <fieldset class="related-edit-lock" :disabled="isEditing">
       <p v-if="directionError" class="status-card error" role="alert">{{ directionError }}</p>

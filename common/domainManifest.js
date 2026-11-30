@@ -4,7 +4,7 @@
 const { getEnumValues } = require('./enums');
 
 const domainManifest = {
-    schemaVersion: 12,
+    schemaVersion: 13,
     entities: {
         Character: {
             table: 'characters',
