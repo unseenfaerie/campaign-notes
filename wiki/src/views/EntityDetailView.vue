@@ -1276,13 +1276,23 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
         </p>
       </div>
       <div
-        v-if="fullData && !isEntityLocked && ((!loading && !errorMessage && hasArticles) || (auth.isAdmin.value && !isEditing && !entityPendingProposal))"
+        v-if="fullData && !isEntityLocked && ((!loading && !errorMessage && hasArticles) || (canEditArticles && !hasArticles && !isEditing) || (auth.isAdmin.value && !isEditing && !entityPendingProposal))"
         class="entity-detail-actions"
       >
         <div v-if="!loading && !errorMessage && hasArticles" class="article-controls" role="group" aria-label="Article display">
           <button type="button" class="secondary-button" :disabled="isEditing" @click="setArticlesExpanded(true)">Expand all</button>
           <button type="button" class="secondary-button" :disabled="isEditing" @click="setArticlesExpanded(false)">Collapse all</button>
         </div>
+        <button
+          v-if="canEditArticles && !hasArticles && !isEditing"
+          type="button"
+          class="secondary-button"
+          aria-label="Add article"
+          :disabled="entityEditorBusy"
+          @click="startEditArticle()"
+        >
+          Add article
+        </button>
         <button
           v-if="auth.isAdmin.value && !isEditing && !entityPendingProposal"
           type="button"
@@ -1544,8 +1554,8 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
       </template>
 
       <CollapseSection
-        v-if="displayedArticles.length > 0 || canEditArticles"
-        class="article-section detail-article-section"
+        v-if="displayedArticles.length > 0"
+        class="article-section detail-article-section main-content-section"
         title="Main Content"
         :count="displayedArticles.length"
         :initially-open="true"

@@ -297,14 +297,13 @@ test('places the editor beside the name even without additional exposition and h
     assert.doesNotMatch(locked.html, /Edit name and exposition/)
 })
 
-test('shows an empty main content section to editors and opens it when adding an article', async () => {
+test('hides empty main content while keeping article creation available to editors', async () => {
     role = 'dm'
     await auth.login('user', 'password')
-    const empty = await renderDetail()
-    assert.match(empty.html, /Main Content<\/span><span class="badge">0<\/span>.*?aria-label="Add article"[^>]*>\s*\+\s*<\/button>/s)
-    const section = { open: false }
-    empty.editor.startEditArticle(undefined, { currentTarget: { closest: () => section } })
-    assert.equal(section.open, true)
+    const empty = await renderDetail(null, { articles: [] })
+    assert.doesNotMatch(empty.html, /Main Content/)
+    assert.match(empty.html, /aria-label="Add article"[^>]*>\s*Add article\s*<\/button>/)
+    empty.editor.startEditArticle()
     assert.equal(empty.editor.draftArticles.value.length, 1)
 
     const locked = await renderDetail(null, { locked: true })

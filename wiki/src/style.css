@@ -610,6 +610,12 @@ a:hover {
     font-size: 1.35rem;
 }
 
+.main-content-section > summary,
+.related-entity-section > summary {
+    border-bottom: 1px solid var(--line-soft);
+    margin-bottom: 0.5rem;
+}
+
 .related-section-add-button {
     display: inline-flex;
     align-items: center;
@@ -674,7 +680,6 @@ a:hover {
 .related-record-heading {
     padding-bottom: 0.3rem;
     margin-bottom: 0.5rem;
-    border-bottom: 1px solid var(--line-soft);
 }
 
 .related-record-heading.is-collapsible {
