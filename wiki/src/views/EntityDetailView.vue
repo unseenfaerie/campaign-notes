@@ -1493,7 +1493,6 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
             </form>
           </div>
 
-        <LastEditedStamp :by="(fullData.entity as any).last_edited_by" :at="(fullData.entity as any).last_edited_at" />
         <ProposalViewToggle
           v-if="entityPendingProposal"
           :model-value="getViewMode('entity')"
@@ -1578,6 +1577,8 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
       </details>
 
       <button v-if="canEditArticles" type="button" class="secondary-button article-section" :disabled="isEditing || entityEditorBusy" @click="startEditArticle()">Add article</button>
+
+      <LastEditedStamp :by="(fullData.entity as any).last_edited_by" :at="(fullData.entity as any).last_edited_at" />
 
       <fieldset class="related-edit-lock" :disabled="isEditing">
       <p v-if="directionError" class="status-card error" role="alert">{{ directionError }}</p>
