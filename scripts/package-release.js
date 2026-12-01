@@ -25,6 +25,8 @@ for (const file of files) {
         recursive: true,
         filter: (source) => !source.split(path.sep).includes('node_modules')
             && !source.endsWith(`${path.sep}campaign.db`)
+            && !source.endsWith(`${path.sep}campaign.db-shm`)
+            && !source.endsWith(`${path.sep}campaign.db-wal`)
             && !source.includes(`${path.sep}backups${path.sep}`)
             && !source.endsWith(`${path.sep}.env`)
             && !source.endsWith(`${path.sep}seedUsers.local.js`),

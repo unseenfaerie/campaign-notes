@@ -54,6 +54,9 @@ as their short description; replace these placeholders after deployment.
 Spell descriptions become required `details`.
 Migration 13 adds independent article audit stamps. Existing article editors
 cannot be determined reliably, so those stamps remain empty until edited.
+Migration 14 moves non-empty legacy secret DM notes into private `Secret DM
+Notes` articles and removes the old columns; empty or whitespace-only notes
+are discarded.
 
 ## Offline campaign export
 
