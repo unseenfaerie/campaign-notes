@@ -116,6 +116,43 @@ describe('metaRouter', () => {
         expect(parentField).toBeUndefined();
     });
 
+    it('exposes manifest-defined relationship heading metadata from both perspectives', async () => {
+        const res = await request(app)
+            .get('/api/meta')
+            .set('Authorization', bearerToken('player'));
+
+        expect(res.status).toBe(200);
+        for (const [route, name, heading] of [
+            ['events', 'EventSequence', { labels: ['Next', 'Previous'] }],
+            ['places', 'PlaceContainment', { labels: ['Parent', 'Child'] }],
+            ['characters', 'CharacterRelationship', { field: 'relationship_type' }],
+            ['characters', 'CharacterDeity', { field: 'relationship_type' }],
+            ['deities', 'CharacterDeity', { field: 'relationship_type' }],
+            ['characters', 'CharacterOrganization', { field: 'role' }],
+            ['organizations', 'CharacterOrganization', { field: 'role' }],
+        ]) {
+            const relation = res.body.relationsByEntityRoute[route].find((item) => item.relationName === name);
+            expect(relation.heading).toEqual(heading);
+        }
+    });
+
+    it('does not expose heading metadata for a DM-only relation field to players', async () => {
+        const field = domainManifest.relations.CharacterDeity.payload.relationship_type;
+        const previousAccess = field.access;
+        field.access = { dmOnly: true };
+        try {
+            const player = await request(app).get('/api/meta').set('Authorization', bearerToken('player'));
+            const dm = await request(app).get('/api/meta').set('Authorization', bearerToken('dm'));
+            const relation = (res) => res.body.relationsByEntityRoute.characters.find((item) => item.relationName === 'CharacterDeity');
+            expect(relation(player).heading).toBeUndefined();
+            expect(relation(player).fields.find((item) => item.name === 'relationship_type')).toBeUndefined();
+            expect(relation(dm).heading.field).toBe('relationship_type');
+        } finally {
+            if (previousAccess) field.access = previousAccess;
+            else delete field.access;
+        }
+    });
+
     it('exposes all place type enum values', async () => {
         const res = await request(app)
             .get('/api/meta')

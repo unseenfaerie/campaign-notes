@@ -65,7 +65,7 @@ after(async () => {
     await server?.close()
 })
 
-async function renderDetail(section, overrides = {}, existingAliases = [], relatedSetup = null, editorSetup = null) {
+async function renderDetail(section, overrides = {}, existingAliases = [], relatedSetup = null, editorSetup = null, entityRoute = 'characters') {
     let editor
     const component = {
         ...EntityDetailView,
@@ -91,11 +91,102 @@ async function renderDetail(section, overrides = {}, existingAliases = [], relat
     })
     const app = createSSRApp({ render: () => h(RouterView) })
     app.use(router)
-    await router.push('/characters/hero')
+    await router.push(`/${entityRoute}/hero`)
     await router.isReady()
     const html = await renderToString(app)
     return { html, editor }
 }
+
+test('shows relationship heading fields once, preserves other facts, and follows proposal view', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const record = {
+        id: 'ally', name: 'Ally',
+        relationship: {
+            relationAnchorIndex: 0, visibility_direction: 'first_to_second',
+            relationship_type: 'friend', standing: 'Trusted', short_description: 'Old friends',
+            pendingProposal: { id: 1, proposedById: 'other', proposedByUsername: 'Other', proposedChanges: { relationship_type: 'rival' } },
+        },
+    }
+    const setup = {
+        sections: { outgoing: [['characters', [record]]], incoming: [] },
+        schemas: [{
+            relatedRoute: 'characters', relatedEntityLabel: 'Characters', kind: 'relationship',
+            heading: { field: 'relationship_type' },
+            fields: [
+                { name: 'relationship_type', type: 'string', enum: ['friend', 'rival'] },
+                { name: 'standing', type: 'string' },
+                { name: 'short_description', type: 'string', expository: true },
+            ],
+        }],
+    }
+    const proposed = await renderDetail(null, {}, [], setup)
+    assert.match(proposed.html, /Ally<\/a>\s*<small>\s*\(Rival\)/)
+    assert.doesNotMatch(proposed.html, /<dt>Relationship Type<\/dt>/)
+    assert.match(proposed.html, /<dt>Standing<\/dt><dd>.*?Trusted.*?<\/dd>/)
+    assert.match(proposed.html, /Old friends/)
+    const accepted = await renderDetail(null, {}, [], setup, (editor) => {
+        editor.setViewMode(editor.recordKey('outgoing', 'characters', record, 0), 'accepted')
+    })
+    assert.match(accepted.html, /Ally<\/a>\s*<small>\s*\(Friend\)/)
+
+    const key = proposed.editor.recordKey('outgoing', 'characters', record, 0)
+    proposed.editor.setViewMode(key, 'accepted')
+    assert.equal(proposed.editor.relationHeading('characters', record, key), 'Friend')
+    proposed.editor.setViewMode(key, 'proposed')
+    assert.equal(proposed.editor.relationHeading('characters', record, key), 'Rival')
+    assert.equal(proposed.editor.relationHeading('characters', { ...record, locked: true }, key), '')
+    assert.equal(proposed.editor.relationHeading('characters', { ...record, relationship: { relationship_type: '  ' } }, key), '')
+})
+
+test('shows only field values from either perspective and retains editing of heading fields', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const schema = {
+        relatedRoute: 'organizations', relatedEntityLabel: 'Organizations', kind: 'relationship',
+        anchorMemberIndex: 0, heading: { field: 'role' },
+        fields: [{ name: 'role', type: 'string', proposable: true }, { name: 'short_description', type: 'string', expository: true }],
+    }
+    const guild = { id: 'guild', name: 'Guild', relationship: { relationAnchorIndex: 0, visibility_direction: 'both', role: 'Dragonbait', short_description: 'A member' } }
+    const setup = { sections: { outgoing: [['organizations', [guild]]], incoming: [] }, schemas: [schema] }
+    const { html, editor } = await renderDetail(null, {}, [], setup)
+    assert.match(html, /Guild<\/a>\s*<small>\s*\(Dragonbait\)/)
+    assert.doesNotMatch(html.slice(html.indexOf('<article class="related-record">')), /<dt>Role<\/dt>|class="entity-facts"/)
+    const key = editor.recordKey('outgoing', 'organizations', guild, 0)
+    const editing = await renderDetail(null, {}, [], setup, (state) => state.startEditRelation('organizations', guild, key))
+    assert.match(editing.html, /id="edit-relation-outgoing-organizations-0-role"/)
+
+    const reverse = await renderDetail(null, {}, [], {
+        sections: { outgoing: [['characters', [{ id: 'ally', name: 'Ally', relationship: { relationAnchorIndex: 1, visibility_direction: 'both', role: 'Dragonbait' } }]]], incoming: [] },
+        schemas: [{ ...schema, relatedRoute: 'characters', anchorMemberIndex: 1 }],
+    }, null, 'organizations')
+    assert.match(reverse.html, /Ally<\/a>\s*<small>\s*\(Dragonbait\)/)
+
+    const incoming = { id: 'mentor', name: 'Mentor', relationship: { relationAnchorIndex: 1, relationship_type: 'student' } }
+    editor.relationSchemas.value = [{ relatedRoute: 'characters', anchorMemberIndex: 0, heading: { field: 'relationship_type' }, fields: [{ name: 'relationship_type', enum: ['student'] }] }]
+    assert.equal(editor.relationHeading('characters', incoming, 'incoming'), 'Student')
+
+    editor.relationSchemas.value = [{ relatedRoute: 'deities', anchorMemberIndex: 0, heading: { field: 'relationship_type' }, fields: [{ name: 'relationship_type' }] }]
+    assert.equal(editor.relationHeading('deities', { relationship: { relationship_type: 'patron' } }, 'deity'), 'Patron')
+    assert.equal(editor.relationHeading('deities', { relationship: { relationAnchorIndex: 1, relationship_type: 'patron' } }, 'deity'), 'Patron')
+})
+
+test('renders directional heading labels for both orientations including locked targets', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    for (const [route, labels] of [['places', ['Parent', 'Child']], ['events', ['Next', 'Previous']]]) {
+        const records = [
+            { id: 'first', name: 'First', relationship: { relationAnchorIndex: 0, visibility_direction: 'both' } },
+            { id: 'second', name: 'Second', locked: true, relationship: { relationAnchorIndex: 1 } },
+        ]
+        const { html } = await renderDetail(null, {}, [], {
+            sections: { outgoing: [[route, records]], incoming: [] },
+            schemas: [{ relatedRoute: route, relatedEntityLabel: route, kind: 'simple', anchorMemberIndex: 0, heading: { labels }, fields: [] }],
+        }, null, route)
+        assert.match(html, new RegExp(`First</a>\\s*<small>\\s*\\(${labels[0]}\\)`))
+        assert.match(html, new RegExp(`Second</a>\\s*<small>\\s*\\(${labels[1]}\\)`))
+    }
+})
 
 test('renders flat related type sections and keeps incoming relations distinct', async () => {
     role = 'dm'

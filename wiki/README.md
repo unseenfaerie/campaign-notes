@@ -31,6 +31,12 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
 - Flat, collapsible Related sections for each entity type, expanded by default, with
   support for simple and metadata-bearing connections. Click a related record's
   heading or its triangle to toggle its details; its name remains a link.
+  Manifest-defined relationship types, roles, and directional labels appear beside
+  the name without field labels.
+  In the domain manifest, a relation's `heading` can specify a string payload
+  `field`, or fixed `labels`. The labels follow member
+  order: index 0 is the view from the first member, index 1 from the second.
+  Field-based labels are omitted for locked records and follow the proposal-view toggle.
 - Use the article controls in the page header to expand or collapse all exposition
   and related articles, including individual relationship details.
 - Relation details and timelines use pencil controls next to their headings for editing.

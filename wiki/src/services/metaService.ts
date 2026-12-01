@@ -33,6 +33,7 @@ export type RelationFormSchema = {
     relationName: string
     anchorMemberIndex: number
     kind: 'simple' | 'relationship' | 'history'
+    heading?: { field: string } | { labels: [string, string] }
     timeline?: boolean
     relatedEntityRoute: string
     relatedEntityLabel: string

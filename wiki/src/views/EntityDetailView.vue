@@ -410,6 +410,21 @@ function relationAnchor(relatedRoute: string, payload: DomainEntity): number {
   return index === 0 || index === 1 ? index : (findRelationSchema(relatedRoute)?.anchorMemberIndex ?? 0)
 }
 
+function relationHeading(relatedRoute: string, record: DomainEntity, viewKey: string): string {
+  const schema = findRelationSchema(relatedRoute)
+  const heading = schema?.heading
+  if (!heading) return ''
+
+  const payload = relationDisplayPayloadForView(viewKey, record)
+  const anchor = relationAnchor(relatedRoute, relationPayload(record))
+  if ('labels' in heading) return heading.labels[anchor] ?? ''
+  if (record.locked) return ''
+  const field = schema.fields.find((item) => item.name === heading.field && !item.hidden && (!item.dmOnly || auth.isAdmin.value))
+  const value = payload[heading.field]
+  if (!field || typeof value !== 'string' || !value.trim()) return ''
+  return field.enum ? prettyEnumValue(value.trim()) : titleCaseLabel(value.trim())
+}
+
 function relationSelector(relatedRoute: string, payload: DomainEntity): { anchorMemberIndex?: number } {
   return relatedRoute === props.entityRoute
     ? { anchorMemberIndex: relationAnchor(relatedRoute, payload) }
@@ -957,12 +972,17 @@ function refOptionsFor(field: EntityFieldSchema): DomainEntity[] {
 
 // Splits a relation/history payload into non-expository "facts" and expository (long-text) fields,
 // mirroring the core entity data box + description layout.
-function factsData(data: DomainEntity, fields?: EntityFieldSchema[]): DomainEntity {
+function factsData(data: DomainEntity, fields?: EntityFieldSchema[], headingField?: string): DomainEntity {
   return Object.fromEntries(
     Object.entries(data).filter(
-      ([key]) => !NON_DISPLAY_FIELDS.includes(key) && !fields?.some((field) => field.name === key && field.expository)
+      ([key]) => key !== headingField && !NON_DISPLAY_FIELDS.includes(key) && !fields?.some((field) => field.name === key && field.expository)
     )
   )
+}
+
+function relationHeadingField(relatedRoute: string): string | undefined {
+  const heading = findRelationSchema(relatedRoute)?.heading
+  return heading && 'field' in heading ? heading.field : undefined
 }
 
 function factsFields(fields?: EntityFieldSchema[]): EntityFieldSchema[] {
@@ -1701,11 +1721,8 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
                     {{ relatedRecordLabel(record) }}
                   </RouterLink>
                   <template v-else>{{ relatedRecordLabel(record) }}</template>
-                  <small v-if="entityRoute === 'places' && relatedRoute === 'places'">
-                    ({{ relationPayload(record).relationAnchorIndex === 0 ? 'Parent' : 'Child' }})
-                  </small>
-                  <small v-else-if="entityRoute === 'events' && relatedRoute === 'events'">
-                    ({{ relationPayload(record).relationAnchorIndex === 0 ? 'Next' : 'Previous' }})
+                  <small v-if="relationHeading(relatedRoute, record, recordKey(group.key, relatedRoute, record, index))">
+                    ({{ relationHeading(relatedRoute, record, recordKey(group.key, relatedRoute, record, index)) }})
                   </small>
                 </h4>
                 <EditButton
@@ -1867,9 +1884,9 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
             <template v-else-if="showRelationMetadata(record)">
               <div class="entity-overview">
                 <FieldList
-                  v-if="Object.keys(factsData(relationDisplayPayloadForView(recordKey(group.key, relatedRoute, record, index), record), relationSchemaForRoute(relatedRoute)[0]?.fields)).length > 0"
+                  v-if="Object.keys(factsData(relationDisplayPayloadForView(recordKey(group.key, relatedRoute, record, index), record), relationSchemaForRoute(relatedRoute)[0]?.fields, relationHeadingField(relatedRoute))).length > 0"
                   class="entity-facts"
-                  :data="factsData(relationDisplayPayloadForView(recordKey(group.key, relatedRoute, record, index), record), relationSchemaForRoute(relatedRoute)[0]?.fields)"
+                  :data="factsData(relationDisplayPayloadForView(recordKey(group.key, relatedRoute, record, index), record), relationSchemaForRoute(relatedRoute)[0]?.fields, relationHeadingField(relatedRoute))"
                   :fields="factsFields(relationSchemaForRoute(relatedRoute)[0]?.fields)"
                 />
                 <div

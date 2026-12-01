@@ -15,6 +15,9 @@ router.get('/', (req, res) => {
         for (const relations of Object.values(relationsByEntityRoute)) {
             for (const relation of relations) {
                 relation.fields = relation.fields.filter((field) => !field.dmOnly);
+                if (relation.heading?.field && !relation.fields.some((field) => field.name === relation.heading.field)) {
+                    delete relation.heading;
+                }
             }
         }
     }

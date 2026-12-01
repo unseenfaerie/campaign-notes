@@ -290,6 +290,7 @@ function buildRelationFormSchemas(manifest = domainManifest) {
                     relationName: relation.relationName,
                     anchorMemberIndex: relation.anchorMemberIndex,
                     kind: relation.relationDef.kind,
+                    ...(relation.relationDef.heading ? { heading: relation.relationDef.heading } : {}),
                     timeline: Boolean(relation.relationDef.timeline),
                     relatedEntityRoute: relation.relatedEntityRoute,
                     relatedEntityLabel: relatedEntityDef.ui?.label || relation.relatedEntityName,

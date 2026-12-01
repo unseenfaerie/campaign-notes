@@ -155,6 +155,7 @@ const domainManifest = {
     relations: {
         EventSequence: {
             kind: 'simple',
+            heading: { labels: ['Next', 'Previous'] },
             table: 'event_sequence',
             members: [
                 { entity: 'Event', key: 'earlier_id', route: 'events' },
@@ -165,6 +166,7 @@ const domainManifest = {
         },
         PlaceContainment: {
             kind: 'simple',
+            heading: { labels: ['Parent', 'Child'] },
             table: 'place_containment',
             members: [
                 { entity: 'Place', key: 'child_id', route: 'places' },
@@ -175,6 +177,7 @@ const domainManifest = {
         },
         CharacterDeity: {
             kind: 'relationship',
+            heading: { field: 'relationship_type' },
             timeline: true,
             table: 'character_deities',
             members: [
@@ -203,6 +206,7 @@ const domainManifest = {
         },
         CharacterOrganization: {
             kind: 'relationship',
+            heading: { field: 'role' },
             timeline: true,
             table: 'character_organizations',
             members: [
@@ -232,6 +236,7 @@ const domainManifest = {
         },
         CharacterRelationship: {
             kind: 'relationship',
+            heading: { field: 'relationship_type' },
             timeline: true,
             fixedVisibilityDirection: 'first_to_second',
             table: 'character_relationships',
