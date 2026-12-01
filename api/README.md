@@ -46,6 +46,18 @@ migrations, start the new version, and verify `/health`. Migrations are
 forward-only; recovery requires restoring a verified backup and deploying a
 compatible application version.
 
+Migration 12 moves entity long explanations and place establishments into
+articles. It stops before changing data if pending entity proposals edit
+those fields or a spell's old `description`; accept, reject, or revoke the
+listed proposals before retrying. Existing spells receive `[Summary needed]`
+as their short description; replace these placeholders after deployment.
+Spell descriptions become required `details`.
+Migration 13 adds independent article audit stamps. Existing article editors
+cannot be determined reliably, so those stamps remain empty until edited.
+Migration 14 moves non-empty legacy secret DM notes into private `Secret DM
+Notes` articles and removes the old columns; empty or whitespace-only notes
+are discarded.
+
 ## Offline campaign export
 
 Create a multi-page offline wiki:
@@ -76,6 +88,9 @@ The export includes campaign entities, aliases, relationships and history, and
 posts with author names. It excludes accounts, sessions, proposals, and audit
 records. It is a read-only snapshot, not a backup, and must be regenerated to
 include later changes.
+
+Entity articles can be marked Private by a DM. Private articles are visible only
+to DMs in the wiki, but are included in these DM exports.
 
 ## Configuration and authentication
 
@@ -134,6 +149,19 @@ Players can submit a proposal with `POST /api/:entityRoute/:id/propose` and
 amend their pending proposal with `PATCH` to the same route. Amendments merge
 into the proposal; restoring every field withdraws it and releases the entity
 lock. A changed or resolved proposal returns 409.
+
+`GET /api/:entityRoute/:id/full` includes ordered entity `articles` as
+`{ id, title, body, last_edited_by, last_edited_at }` objects when the entity is fully visible. DMs replace
+the collection with `PATCH /api/:entityRoute/:id/articles`; players can
+propose an `articles` replacement in the entity proposal. Write objects contain
+only `id`, `title`, and `body`; audit fields are server-managed. Creating or
+changing an article's title or body credits its editor (or the proposer on
+approval); reordering does not change stamps. Article-only edits do not change
+the entity's core stamp. IDs must be unique
+and remain stable when an article is edited or moved. Articles inherit their
+parent's visibility; per-article secrecy is not implemented. Aliases do not
+have articles or summaries. The canonical articles are individual database
+rows; pending proposals use the existing proposal snapshot format.
 
 Relation records use a DM-controlled `visibility_direction` of
 `first_to_second`, `second_to_first`, or `both`, relative to manifest member

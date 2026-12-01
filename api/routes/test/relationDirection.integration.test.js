@@ -10,12 +10,15 @@ jest.mock('../../data/authRepository', () => ({
 }));
 
 const { db } = require('../../data/db');
-const { listAnchoredCharacterIdsByUserId } = require('../../data/authRepository');
+const { listAnchoredCharacterIdsByUserId, findUserById } = require('../../data/authRepository');
 const { manifestCrudService } = require('../../data/genericCrudService');
 const { buildAllCreateTableSql } = require('../../data/schemaBuilder');
 const { domainManifest } = require('../../../common/domainManifest');
 const { runStatement } = require('../../utils/migrationService');
 const proposalMigration = require('../../migrations/002-audit-and-proposals');
+const articleMigration = require('../../migrations/012-entity-articles');
+const articleAuditMigration = require('../../migrations/013-article-audit');
+const articlePrivacyMigration = require('../../migrations/014-private-articles');
 const domainRouter = require('../domainRouter');
 
 const app = express();
@@ -32,10 +35,14 @@ beforeAll(async () => {
     await runStatement(db, 'CREATE TABLE users (id TEXT PRIMARY KEY)');
     await runStatement(db, "INSERT INTO users (id) VALUES ('user'), ('another-player'), ('dm')");
     await proposalMigration.up(db);
+    await articleMigration.up(db);
+    await articleAuditMigration.up(db);
+    await articlePrivacyMigration.up(db);
 });
 
 beforeEach(async () => {
     listAnchoredCharacterIdsByUserId.mockResolvedValue(['hero']);
+    findUserById.mockImplementation(async (id) => ({ id, username: id }));
     await runStatement(db, 'DELETE FROM edit_proposals');
     for (const relation of Object.values(domainManifest.relations)) {
         await runStatement(db, `DELETE FROM ${relation.table}`);
@@ -56,6 +63,194 @@ beforeEach(async () => {
 
 afterAll(async () => {
     await new Promise((resolve, reject) => db.close(error => error ? reject(error) : resolve()));
+});
+
+test('stores ordered articles under their parent and enforces visibility and ownership', async () => {
+    const articles = [
+        { id: 'one', title: 'First', body: 'First body' },
+        { id: 'two', title: 'Second', body: 'Second body' },
+    ];
+    const saved = await request(app).patch('/api/characters/hero/articles').send(articles);
+    expect(saved.status).toBe(200);
+    expect((await request(app).get('/api/characters/hero/full').set('x-role', 'player')).body.entity.articles)
+        .toEqual(saved.body);
+    expect((await request(app).patch('/api/characters/hero/articles').set('x-role', 'player').send([])).status).toBe(403);
+    expect((await request(app).patch('/api/places/village/articles').send([articles[0]])).status).toBe(400);
+    expect((await request(app).patch('/api/characters/hero/articles').send([{ ...articles[0], body: ' ' }])).status).toBe(400);
+    expect((await request(app).patch('/api/characters/hero/articles').send(articles.slice().reverse())).status).toBe(200);
+    expect((await request(app).get('/api/characters/hero/full')).body.entity.articles).toEqual(saved.body.slice().reverse());
+    await manifestCrudService.remove('Character', { id: 'hero' });
+    const remaining = await new Promise((resolve, reject) =>
+        db.get('SELECT COUNT(*) AS count FROM entity_articles', (error, row) => error ? reject(error) : resolve(row)));
+    expect(remaining.count).toBe(0);
+});
+
+test('hides private articles and preserves them when player proposals are accepted', async () => {
+    const articles = [
+        { id: 'public', title: 'History', body: 'Known', is_private: false },
+        { id: 'secret', title: 'Secret DM Notes', body: 'Hidden', is_private: true },
+        { id: 'other', title: 'Other', body: 'Known too', is_private: false },
+    ];
+    expect((await request(app).patch('/api/characters/hero/articles').send(articles)).status).toBe(200);
+    const player = await request(app).get('/api/characters/hero/full').set('x-role', 'player');
+    expect(player.body.entity.articles.map((article) => article.id)).toEqual(['public', 'other']);
+    const dm = await request(app).get('/api/characters/hero/full');
+    expect(dm.body.entity.articles).toEqual(expect.arrayContaining([expect.objectContaining(articles[1])]));
+    const proposed = [{ id: 'public', title: 'History', body: 'Changed' }];
+    for (const invalid of [
+        [{ ...proposed[0], is_private: true }],
+        [{ id: 'secret', title: 'Stolen', body: 'Changed' }],
+    ]) {
+        expect((await request(app).post('/api/characters/hero/propose').set('x-role', 'player')
+            .send({ articles: invalid })).status).toBe(400);
+    }
+    const proposal = await request(app).post('/api/characters/hero/propose').set('x-role', 'player')
+        .send({ articles: proposed });
+    expect(proposal.status).toBe(201);
+    expect(JSON.stringify(proposal.body)).not.toContain('Hidden');
+    const pending = await request(app).get('/api/characters/hero/full').set('x-role', 'player');
+    expect(JSON.stringify(pending.body)).not.toContain('Hidden');
+    expect((await request(app).post(`/api/proposals/${proposal.body.id}/accept`)).status).toBe(200);
+    const after = await request(app).get('/api/characters/hero/full');
+    expect(after.body.entity.articles).toEqual([
+        expect.objectContaining({ ...articles[0], body: 'Changed' }),
+        expect.objectContaining(articles[1]),
+    ]);
+});
+
+test('preserves private articles when accepting a proposal created before privacy migration', async () => {
+    const articles = [
+        { id: 'public', title: 'History', body: 'Known' },
+        { id: 'secret', title: 'Secret DM Notes', body: 'Hidden', is_private: true },
+    ];
+    await request(app).patch('/api/characters/hero/articles').send(articles);
+    const proposal = await request(app).post('/api/characters/hero/propose').set('x-role', 'player')
+        .send({ articles: [{ ...articles[0], body: 'Changed' }] });
+    expect(proposal.status).toBe(201);
+    await runStatement(db, 'UPDATE edit_proposals SET base_snapshot = ?, proposed_changes = ? WHERE id = ?', [
+        JSON.stringify({ id: 'hero', secret_dm_notes: 'Old hidden snapshot', articles: [articles[0]] }),
+        JSON.stringify({ articles: [{ ...articles[0], body: 'Changed' }] }),
+        proposal.body.id,
+    ]);
+    const player = await request(app).get('/api/characters/hero/full').set('x-role', 'player');
+    expect(JSON.stringify(player.body)).not.toContain('Hidden');
+    expect(JSON.stringify(player.body)).not.toContain('Old hidden snapshot');
+    expect((await request(app).post(`/api/proposals/${proposal.body.id}/accept`)).status).toBe(200);
+    const dm = await request(app).get('/api/characters/hero/full');
+    expect(dm.body.entity.articles).toEqual([
+        expect.objectContaining({ ...articles[0], body: 'Changed', is_private: false }),
+        expect.objectContaining(articles[1]),
+    ]);
+});
+
+test('applies DM privacy changes and rejects invalid privacy values', async () => {
+    const article = { id: 'secret', title: 'Secret', body: 'Hidden', is_private: true };
+    expect((await request(app).patch('/api/characters/hero/articles').send([article])).status).toBe(200);
+    expect((await request(app).get('/api/characters/hero/full').set('x-role', 'player')).body.entity.articles).toEqual([]);
+    expect((await request(app).patch('/api/characters/hero/articles').send([{ ...article, is_private: 'false' }])).status).toBe(400);
+    expect((await request(app).patch('/api/characters/hero/articles').send([{ ...article, is_private: false }])).status).toBe(200);
+    expect((await request(app).get('/api/characters/hero/full').set('x-role', 'player')).body.entity.articles)
+        .toEqual([expect.objectContaining({ ...article, is_private: false })]);
+});
+
+test('tracks article content edits separately from core edits and reordering', async () => {
+    await manifestCrudService.update('Character', { id: 'hero' }, { name: 'Core name' }, { actorUsername: 'core-editor' });
+    const coreBefore = (await request(app).get('/api/characters/hero/full')).body.entity;
+    const articles = [
+        { id: 'one', title: 'First', body: 'One' },
+        { id: 'two', title: 'Second', body: 'Two' },
+    ];
+    const created = await request(app).patch('/api/characters/hero/articles').set('x-user', 'dm').send(articles);
+    expect(created.body).toEqual(articles.map((article) => ({
+        ...article, is_private: false, last_edited_by: 'dm', last_edited_at: expect.any(String),
+    })));
+    const changed = await request(app).patch('/api/characters/hero/articles').set('x-user', 'another-player')
+        .send([{ ...articles[1], body: 'Changed' }, articles[0]]);
+    expect(changed.body[0]).toMatchObject({ body: 'Changed', last_edited_by: 'another-player', last_edited_at: expect.any(String) });
+    expect(changed.body[1]).toEqual(created.body[0]);
+    const reordered = await request(app).patch('/api/characters/hero/articles').set('x-user', 'user')
+        .send([articles[0], { ...articles[1], body: 'Changed' }]);
+    expect(reordered.body).toEqual(changed.body.slice().reverse());
+    const after = (await request(app).get('/api/characters/hero/full')).body.entity;
+    expect(after.last_edited_by).toBe(coreBefore.last_edited_by);
+    expect(after.last_edited_at).toBe(coreBefore.last_edited_at);
+    expect((await request(app).patch('/api/characters/hero/articles').send(created.body)).status).toBe(400);
+});
+
+test('credits article proposals to the proposer without changing the core stamp', async () => {
+    const articles = [{ id: 'one', title: 'History', body: 'Original' }, { id: 'two', title: 'Other', body: 'Text' }];
+    const created = await request(app).patch('/api/characters/hero/articles').set('x-user', 'dm').send(articles);
+    const before = (await request(app).get('/api/characters/hero/full')).body.entity;
+    expect((await request(app).post('/api/characters/hero/propose').set('x-role', 'player').send({ articles })).status).toBe(400);
+    const proposal = await request(app).post('/api/characters/hero/propose').set('x-role', 'player')
+        .set('x-user', 'user').send({ articles: [{ ...articles[0], body: 'Proposed' }, articles[1]] });
+    expect(proposal.status).toBe(201);
+    expect((await request(app).post(`/api/proposals/${proposal.body.id}/accept`).set('x-user', 'dm')).status).toBe(200);
+    const after = (await request(app).get('/api/characters/hero/full')).body.entity;
+    expect(after.articles[0]).toMatchObject({ body: 'Proposed', last_edited_by: 'user', last_edited_at: expect.any(String) });
+    expect(after.articles[1]).toEqual(created.body[1]);
+    expect(after.last_edited_by).toBe(before.last_edited_by);
+    expect(after.last_edited_at).toBe(before.last_edited_at);
+});
+
+test('accepts article and entity changes together and keeps them hidden until approval', async () => {
+    const articles = [{ id: 'history', title: 'History', body: 'A new chapter' }];
+    const proposal = await request(app).post('/api/characters/hero/propose').set('x-role', 'player')
+        .send({ short_description: 'New summary', articles });
+    expect(proposal.status).toBe(201);
+    const before = await request(app).get('/api/characters/hero/full');
+    expect(before.body.entity.articles).toEqual([]);
+    expect(before.body.entity.pendingProposal.proposedChanges.articles).toEqual(articles.map((article) => ({ ...article, is_private: false })));
+    expect((await request(app).patch('/api/characters/hero/articles').send([])).status).toBe(409);
+    const accepted = await request(app).post(`/api/proposals/${proposal.body.id}/accept`);
+    expect({ status: accepted.status, body: accepted.body }).toEqual(expect.objectContaining({ status: 200 }));
+    const after = await request(app).get('/api/characters/hero/full');
+    expect(after.body.entity.short_description).toBe('New summary');
+    expect(after.body.entity.last_edited_by).toBe('user');
+    expect(after.body.entity.articles).toEqual([{ ...articles[0], is_private: false, last_edited_by: 'user', last_edited_at: expect.any(String) }]);
+});
+
+test('rolls back approval if an article ID belongs to another entity', async () => {
+    const article = { id: 'existing', title: 'Town', body: 'Town history' };
+    expect((await request(app).patch('/api/places/village/articles').send([article])).status).toBe(200);
+    const proposal = await request(app).post('/api/characters/hero/propose').set('x-role', 'player')
+        .send({ short_description: 'Changed', articles: [article] });
+    expect(proposal.status).toBe(201);
+    expect((await request(app).post(`/api/proposals/${proposal.body.id}/accept`)).status).toBe(400);
+    const character = await request(app).get('/api/characters/hero/full');
+    expect(character.body.entity.short_description).toBe('hero');
+    expect(character.body.entity.articles).toEqual([]);
+    expect(character.body.entity.pendingProposal.id).toBe(proposal.body.id);
+    expect((await request(app).get('/api/places/village/full')).body.entity.articles).toEqual([expect.objectContaining(article)]);
+});
+
+test('rolls back article writes if the proposed entity update fails', async () => {
+    await runStatement(db, `CREATE TRIGGER reject_test_summary BEFORE UPDATE OF short_description ON characters
+        WHEN NEW.short_description = 'Rejected' BEGIN SELECT RAISE(ABORT, 'Rejected summary'); END`);
+    try {
+        const proposal = await request(app).post('/api/characters/hero/propose').set('x-role', 'player')
+            .send({ short_description: 'Rejected', articles: [{ id: 'new', title: 'History', body: 'Text' }] });
+        expect(proposal.status).toBe(201);
+        expect((await request(app).post(`/api/proposals/${proposal.body.id}/accept`)).status).not.toBe(200);
+        const detail = await request(app).get('/api/characters/hero/full');
+        expect(detail.body.entity.short_description).toBe('hero');
+        expect(detail.body.entity.articles).toEqual([]);
+        expect(detail.body.entity.pendingProposal.id).toBe(proposal.body.id);
+    } finally {
+        await runStatement(db, 'DROP TRIGGER reject_test_summary');
+    }
+});
+
+test('requires a summary and spell details on create, update and proposal', async () => {
+    expect((await request(app).post('/api/spells').send({
+        id: 'spark', name: 'Spark', is_public: true, details: 'Rules',
+    })).status).toBe(400);
+    expect((await request(app).post('/api/spells').send({
+        id: 'spark', name: 'Spark', is_public: true, short_description: 'A spark', details: 'Rules',
+    })).status).toBe(201);
+    expect((await request(app).patch('/api/spells/spark').send({ details: ' ' })).status).toBe(400);
+    expect((await request(app).post('/api/spells/spark/propose').set('x-role', 'player')
+        .send({ short_description: '' })).status).toBe(400);
 });
 
 test('creates from both sides and filters relations by their own direction', async () => {
@@ -324,6 +519,8 @@ test('keeps timelines separate between character perspectives', async () => {
 });
 
 test('does not expose relation details from a locked source or target', async () => {
+    await request(app).patch('/api/places/village/articles')
+        .send([{ id: 'hidden-article', title: 'Private history', body: 'Hidden article content' }]);
     await manifestCrudService.insert('CharacterPlace', {
         character_id: 'hero', place_id: 'village',
         short_description: 'Hero visited', visibility_direction: 'first_to_second',
@@ -338,6 +535,9 @@ test('does not expose relation details from a locked source or target', async ()
     const detail = await request(app).get('/api/characters/hero/full').set('x-role', 'player');
     expect(detail.body.related.places).toEqual([{ id: 'village', name: 'Village', locked: true }]);
     expect(JSON.stringify(detail.body)).not.toContain('Hidden timeline detail');
+    const lockedPlace = await request(app).get('/api/places/village/full').set('x-role', 'player');
+    expect(lockedPlace.body.entity.locked).toBe(true);
+    expect(JSON.stringify(lockedPlace.body)).not.toContain('Hidden article content');
     expect((await request(app).post('/api/characters/hero/places/village/propose').set('x-role', 'player')
         .send({ timeline: [] })).status).toBe(404);
 });
@@ -377,29 +577,30 @@ test('authors amend one entity proposal across sections and can revert individua
     const proposalId = create.body.id;
 
     const amend = await request(app).patch('/api/characters/hero/propose')
-        .set('x-role', 'player').send({ proposalId, changes: { long_explanation: 'New history' } });
+        .set('x-role', 'player').send({ proposalId, changes: { articles: [{ id: 'history', title: 'History', body: 'New history' }] } });
     expect(amend.status).toBe(200);
     expect(amend.body.proposedChanges).toEqual({
-        short_description: 'New description', long_explanation: 'New history',
+        short_description: 'New description', articles: [{ id: 'history', title: 'History', body: 'New history', is_private: false }],
     });
     expect((await manifestCrudService.getOne('Character', { id: 'hero' })).short_description).toBe('hero');
     expect((await request(app).patch('/api/characters/hero').send({ name: 'Blocked' })).status).toBe(409);
 
     const clear = await request(app).patch('/api/characters/hero/propose')
-        .set('x-role', 'player').send({ proposalId, changes: { long_explanation: null } });
+        .set('x-role', 'player').send({ proposalId, changes: { articles: [] } });
     expect(clear.body.proposedChanges).toEqual({ short_description: 'New description' });
     await request(app).patch('/api/characters/hero/propose')
-        .set('x-role', 'player').send({ proposalId, changes: { long_explanation: 'New history' } });
+        .set('x-role', 'player').send({ proposalId, changes: { articles: [{ id: 'history', title: 'History', body: 'New history' }] } });
 
     const revert = await request(app).patch('/api/characters/hero/propose')
         .set('x-role', 'player').send({ proposalId, changes: { short_description: 'hero' } });
-    expect(revert.body.proposedChanges).toEqual({ long_explanation: 'New history' });
+    expect(revert.body.proposedChanges).toEqual({ articles: [{ id: 'history', title: 'History', body: 'New history', is_private: false }] });
 
     const accept = await request(app).post(`/api/proposals/${proposalId}/accept`);
     expect(accept.status).toBe(200);
     const record = await manifestCrudService.getOne('Character', { id: 'hero' });
     expect(record.short_description).toBe('hero');
-    expect(record.long_explanation).toBe('New history');
+    expect((await request(app).get('/api/characters/hero/full')).body.entity.articles)
+        .toEqual([{ id: 'history', title: 'History', body: 'New history', is_private: false, last_edited_by: 'user', last_edited_at: expect.any(String) }]);
     const stale = await request(app).patch('/api/characters/hero/propose')
         .set('x-role', 'player').send({ proposalId, changes: { name: 'Too late' } });
     expect(stale.status).toBe(409);

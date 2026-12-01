@@ -8,6 +8,9 @@ const containmentMigration = require('../../migrations/008-place-containment');
 const eventSequenceMigration = require('../../migrations/009-event-sequence');
 const timelineMigration = require('../../migrations/010-relation-timelines');
 const characterDirectionMigration = require('../../migrations/011-character-relationship-direction');
+const articleMigration = require('../../migrations/012-entity-articles');
+const articleAuditMigration = require('../../migrations/013-article-audit');
+const articlePrivacyMigration = require('../../migrations/014-private-articles');
 
 function run(database, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -36,6 +39,75 @@ describe('MigrationService', () => {
 
     afterEach(async () => {
         await close(database);
+    });
+
+    it('migrates legacy exposition and spell descriptions without losing text', async () => {
+        for (const sql of buildAllCreateTableSql()) await run(database, sql);
+        await run(database, `CREATE TABLE edit_proposals (id INTEGER, resource_name TEXT, target_kind TEXT, status TEXT, proposed_changes TEXT)`);
+        await run(database, 'ALTER TABLE places ADD COLUMN long_explanation TEXT');
+        await run(database, 'ALTER TABLE places ADD COLUMN establishments TEXT');
+        await run(database, 'ALTER TABLE characters ADD COLUMN long_explanation TEXT');
+        await run(database, 'ALTER TABLE spells DROP COLUMN details');
+        await run(database, 'ALTER TABLE spells DROP COLUMN short_description');
+        await run(database, "ALTER TABLE spells ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+        await run(database, `INSERT INTO places (id, name, type, is_public, short_description, long_explanation, establishments)
+            VALUES ('town', 'Town', 'town', 1, 'Summary', 'History', 'Inn')`);
+        await run(database, `INSERT INTO spells (id, name, is_public, description) VALUES ('spell', 'Spell', 1, 'Rules')`);
+        const service = new MigrationService(database, { expectedVersion: 12, migrations: [articleMigration] });
+        await service.applyLatest();
+        expect(await get(database, `SELECT title, body FROM entity_articles WHERE entity_id = 'town' AND position = 0`))
+            .toEqual({ title: 'Long Explanation', body: 'History' });
+        expect(await get(database, `SELECT title, body FROM entity_articles WHERE entity_id = 'town' AND position = 1`))
+            .toEqual({ title: 'Establishments', body: 'Inn' });
+        expect(await get(database, `SELECT short_description, details FROM spells WHERE id = 'spell'`))
+            .toEqual({ short_description: '[Summary needed]', details: 'Rules' });
+        await expect(run(database, `INSERT INTO entity_articles VALUES ('bad', 'Place', 'missing', 'Title', 'Body', 0)`))
+            .rejects.toThrow('Article parent does not exist');
+        await expect(run(database, `UPDATE places SET id = 'renamed' WHERE id = 'town'`))
+            .rejects.toThrow('Cannot change an article parent ID');
+        await run(database, `DELETE FROM places WHERE id = 'town'`);
+        expect(await get(database, `SELECT count(*) AS count FROM entity_articles`)).toEqual({ count: 0 });
+    });
+
+    it('blocks migration while a pending proposal edits a removed field', async () => {
+        for (const sql of buildAllCreateTableSql()) await run(database, sql);
+        await run(database, `CREATE TABLE edit_proposals (id INTEGER, resource_name TEXT, target_kind TEXT, status TEXT, proposed_changes TEXT)`);
+        await run(database, `INSERT INTO edit_proposals VALUES (7, 'Place', 'entity', 'pending', '{"establishments":"Proposed"}')`);
+        const service = new MigrationService(database, { expectedVersion: 12, migrations: [articleMigration] });
+        await expect(service.applyLatest()).rejects.toThrow(/pending proposals.*7/);
+        expect(await get(database, `SELECT proposed_changes FROM edit_proposals WHERE id = 7`))
+            .toEqual({ proposed_changes: '{"establishments":"Proposed"}' });
+        expect(await get(database, `SELECT name FROM sqlite_master WHERE name = 'entity_articles'`)).toBeNull();
+    });
+
+    it('adds empty audit fields without changing existing articles', async () => {
+        await run(database, `CREATE TABLE entity_articles (id TEXT PRIMARY KEY, title TEXT, body TEXT)`);
+        await run(database, "INSERT INTO entity_articles VALUES ('one', 'History', 'Text')");
+        const service = new MigrationService(database, { expectedVersion: 13, migrations: [articleAuditMigration] });
+        await service.applyLatest();
+        expect(await get(database, 'SELECT * FROM entity_articles')).toEqual({
+            id: 'one', title: 'History', body: 'Text', last_edited_by: null, last_edited_at: null,
+        });
+    });
+
+    it('moves legacy notes to private articles after existing articles and removes the old column', async () => {
+        for (const sql of buildAllCreateTableSql()) await run(database, sql);
+        await run(database, 'CREATE TABLE edit_proposals (id INTEGER, resource_name TEXT, target_kind TEXT, status TEXT, proposed_changes TEXT)');
+        await run(database, 'ALTER TABLE places ADD COLUMN secret_dm_notes TEXT');
+        await run(database, `INSERT INTO places (id, name, type, is_public, short_description, secret_dm_notes)
+            VALUES ('town', 'Town', 'town', 1, 'Summary', 'Hidden history'),
+                   ('empty', 'Empty', 'town', 1, 'Summary', ' ')`);
+        await articleMigration.up(database);
+        await articleAuditMigration.up(database);
+        await run(database, `INSERT INTO entity_articles (id, entity_type, entity_id, title, body, position)
+            VALUES ('public', 'Place', 'town', 'History', 'Public', 0)`);
+        const service = new MigrationService(database, { expectedVersion: 14, migrations: [articlePrivacyMigration] });
+        await service.applyLatest();
+        expect(await get(database, `SELECT title, body, position, is_private FROM entity_articles WHERE entity_id = 'town' AND is_private = 1`))
+            .toEqual({ title: 'Secret DM Notes', body: 'Hidden history', position: 1, is_private: 1 });
+        expect(await get(database, `SELECT count(*) AS count FROM entity_articles WHERE entity_id = 'empty'`)).toEqual({ count: 0 });
+        expect(await get(database, `SELECT is_private FROM entity_articles WHERE id = 'public'`)).toEqual({ is_private: 0 });
+        await expect(get(database, 'SELECT secret_dm_notes FROM places')).rejects.toThrow();
     });
 
     it('applies the v1 baseline once and is idempotent', async () => {
@@ -177,8 +249,8 @@ describe('MigrationService', () => {
     });
 
     it('adds secret DM note columns to the seven eligible entity tables without losing rows', async () => {
-        const entities = Object.values(domainManifest.entities)
-            .filter((entity) => entity.fields.secret_dm_notes?.access?.dmOnly);
+        const entities = ['Character', 'Deity', 'Event', 'Item', 'Organization', 'Place', 'Spell']
+            .map((name) => domainManifest.entities[name]);
 
         for (const entity of entities) {
             await run(database, `CREATE TABLE ${entity.table} (id TEXT PRIMARY KEY)`);

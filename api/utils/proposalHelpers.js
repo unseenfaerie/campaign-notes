@@ -17,7 +17,7 @@ function buildEntityTargetKey(idField, idValue) {
 // Validates and coerces a player-proposed set of field changes against a field-def map
 // (entityDef.fields or relationDef.payload), rejecting primary keys and any field the
 // manifest has opted out of player proposals via `access.playerProposable: false`.
-function filterProposableChanges(rawChanges, fieldDefsMap) {
+function filterProposableChanges(rawChanges, fieldDefsMap, { enforceRequiredText = false } = {}) {
     if (rawChanges === undefined || rawChanges === null) {
         return {};
     }
@@ -42,6 +42,10 @@ function filterProposableChanges(rawChanges, fieldDefsMap) {
             throw new Error(`Field is not player-proposable: ${field}`);
         }
 
+        if (enforceRequiredText && meta.required && ['short_description', 'details'].includes(field) &&
+            (typeof rawValue !== 'string' || !rawValue.trim())) {
+            throw new Error(`Invalid value for ${field}: a nonempty string is required`);
+        }
         normalized[field] = meta.enum
             ? coerceValueByType(meta.type, rawValue, getEnumValues(meta.enum))
             : coerceValueByType(meta.type, rawValue);

@@ -34,15 +34,10 @@ describe('manifestHelpers isolated unit tests', () => {
             });
         });
 
-        it('marks secret DM notes as restricted on all seven requested entities', () => {
-            const entitiesWithSecretNotes = Object.values(domainManifest.entities)
-                .filter((entity) => entity.fields.secret_dm_notes?.access?.dmOnly);
-
-            expect(entitiesWithSecretNotes).toHaveLength(7);
-            expect(entitiesWithSecretNotes.every((entity) =>
-                entity.fields.secret_dm_notes.expository &&
-                entity.fields.secret_dm_notes.access.playerProposable === false
-            )).toBe(true);
+        it('filters private articles recursively from responses and proposal snapshots', () => {
+            const articles = [{ id: 'public', is_private: false }, { id: 'private', is_private: true, body: 'Secret' }];
+            expect(stripDmOnlyFields({ entity: { articles, pendingProposal: { baseSnapshot: { articles } } } }))
+                .toEqual({ entity: { articles: [articles[0]], pendingProposal: { baseSnapshot: { articles: [articles[0]] } } } });
         });
     });
 

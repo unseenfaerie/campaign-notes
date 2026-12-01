@@ -187,7 +187,7 @@ function mapFieldDefs(fieldsObj) {
 }
 
 function stripDmOnlyFields(value, manifest = domainManifest) {
-    const dmOnlyFieldNames = new Set();
+    const dmOnlyFieldNames = new Set(['secret_dm_notes']);
     for (const entity of Object.values(manifest.entities || {})) {
         for (const [fieldName, field] of Object.entries(entity.fields || {})) {
             if (field.access?.dmOnly) dmOnlyFieldNames.add(fieldName);
@@ -210,7 +210,11 @@ function stripDmOnlyFields(value, manifest = domainManifest) {
         return Object.fromEntries(
             Object.entries(valueToStrip)
                 .filter(([fieldName]) => !dmOnlyFieldNames.has(fieldName))
-                .map(([fieldName, fieldValue]) => [fieldName, strip(fieldValue)])
+                .map(([fieldName, fieldValue]) => [fieldName, strip(
+                    fieldName === 'articles' && Array.isArray(fieldValue)
+                        ? fieldValue.filter((article) => !article.is_private)
+                        : fieldValue
+                )])
         );
     }
 
@@ -286,6 +290,7 @@ function buildRelationFormSchemas(manifest = domainManifest) {
                     relationName: relation.relationName,
                     anchorMemberIndex: relation.anchorMemberIndex,
                     kind: relation.relationDef.kind,
+                    ...(relation.relationDef.heading ? { heading: relation.relationDef.heading } : {}),
                     timeline: Boolean(relation.relationDef.timeline),
                     relatedEntityRoute: relation.relatedEntityRoute,
                     relatedEntityLabel: relatedEntityDef.ui?.label || relation.relatedEntityName,

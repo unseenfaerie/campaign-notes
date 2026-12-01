@@ -79,7 +79,7 @@ npm run release:package
 ```
 
 Production deployment runs manually from GitHub Actions or when a version tag
-such as `v1.0.0` is pushed. The release archive is packaged with production
+such as `v1.1.0` is pushed. The release archive is packaged with production
 dependencies already installed (including compiled native modules like
 `sqlite3`), so activation never runs `npm install`/`npm ci` on the VPS. The
 activation script extracts an immutable release, stops the old API, takes a

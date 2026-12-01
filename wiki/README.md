@@ -12,14 +12,20 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
 - Access token storage in localStorage.
 - Automatic Bearer auth header on API content requests.
 - Left navigation for entity routes.
+- The first navigation item links to the current character, when there is one.
+  When other identities are available, use the adjacent arrow to switch characters
+  or, for DMs, to Omniscient.
 - The DM's Proposal Inbox navigation shows a pending count, refreshed on navigation,
   after review, when returning to the tab, and every minute while the tab is visible.
-- Generic entity list pages for each route.
+- Generic entity list pages for each route, alphabetized without a leading "The".
 - Generic entity detail page using GET /api/:entityRoute/:id/full.
-- Edit entity core data separately from its name and exposition fields, using
-  the pencils beside the core data heading and entity name. Players can keep
-  amending their own pending entity proposal until it is reviewed; restoring all
-  proposed fields to their accepted values withdraws the proposal.
+- Edit entity core data separately from its name, aliases, short description,
+  and DM notes using the pencils beside core data and the entity name. Each
+  article has its own pencil to edit its title and text, reorder it, or remove
+  it; use Add article to create one. Save or cancel before editing another.
+  Spell details have a separate pencil. Players can keep amending their own
+  pending entity proposal until it is reviewed; restoring all proposed fields
+  to their accepted values withdraws the proposal.
 - Expository fields other than the short description appear in expanded,
   collapsible article sections beneath the short description. On wider screens,
   articles flow alongside core data and use the full width below it.
@@ -28,6 +34,12 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
 - Flat, collapsible Related sections for each entity type, expanded by default, with
   support for simple and metadata-bearing connections. Click a related record's
   heading or its triangle to toggle its details; its name remains a link.
+  Manifest-defined relationship types, roles, and directional labels appear beside
+  the name without field labels.
+  In the domain manifest, a relation's `heading` can specify a string payload
+  `field`, or fixed `labels`. The labels follow member
+  order: index 0 is the view from the first member, index 1 from the second.
+  Field-based labels are omitted for locked records and follow the proposal-view toggle.
 - Use the article controls in the page header to expand or collapse all exposition
   and related articles, including individual relationship details.
 - Relation details and timelines use pencil controls next to their headings for editing.

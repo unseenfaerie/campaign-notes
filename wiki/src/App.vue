@@ -30,9 +30,18 @@ const viewingCharacterOptions = computed(() => {
     .sort((a, b) => a.label.localeCompare(b.label))
 })
 
-const showViewingCharacterSelect = computed(() => auth.isAdmin.value || viewingCharacterOptions.value.length > 0)
-
 const viewingCharacterSelection = computed(() => auth.viewingCharacterId.value ?? '')
+const viewingIdentityOptions = computed(() => [
+  ...(auth.isAdmin.value ? [{ id: '', label: 'Omniscient (DM)' }] : []),
+  ...viewingCharacterOptions.value,
+])
+const viewingIdentityLabel = computed(() =>
+  viewingIdentityOptions.value.find((option) => option.id === viewingCharacterSelection.value)?.label
+  ?? viewingCharacterSelection.value,
+)
+const viewingCharacterExists = computed(() =>
+  selectableCharacters.value.some((character) => character.id === viewingCharacterSelection.value),
+)
 
 // Force a full reload so no page keeps showing data fetched under the previous perspective.
 function handleViewingCharacterChange(event: Event) {
@@ -106,15 +115,6 @@ onBeforeUnmount(() => {
           <p class="nav-kicker">Campaign Wiki</p>
           <h1>Digital Daercon</h1>
           <p class="nav-user">Signed in as {{ auth.user.value?.username }}</p>
-          <div v-if="showViewingCharacterSelect" class="viewing-character-field">
-            <label for="viewing-character-select">Browsing as</label>
-            <select id="viewing-character-select" :value="viewingCharacterSelection" @change="handleViewingCharacterChange">
-              <option v-if="auth.isAdmin.value" value="">Omniscient (DM)</option>
-              <option v-for="option in viewingCharacterOptions" :key="option.id" :value="option.id">
-                {{ option.label }}
-              </option>
-            </select>
-          </div>
           <button class="logout-button" type="button" @click="handleLogout">Logout</button>
         </header>
 
@@ -122,6 +122,29 @@ onBeforeUnmount(() => {
           <summary>Navigation</summary>
           <div class="nav-panel-body">
             <nav aria-label="Entity navigation" class="nav-links">
+              <div v-if="viewingIdentityOptions.length" class="viewing-identity">
+                <RouterLink
+                  v-if="viewingCharacterExists"
+                  :to="{ name: 'entity-detail', params: { entityRoute: 'characters', id: viewingCharacterSelection } }"
+                  class="nav-link viewing-identity-label"
+                >
+                  {{ viewingIdentityLabel }}
+                </RouterLink>
+                <span v-else class="nav-link viewing-identity-label">{{ viewingIdentityLabel }}</span>
+                <div v-if="viewingIdentityOptions.length > 1" class="viewing-identity-dropdown">
+                  <select
+                    id="viewing-character-select"
+                    class="viewing-identity-select"
+                    aria-label="Browsing as"
+                    :value="viewingCharacterSelection"
+                    @change="handleViewingCharacterChange"
+                  >
+                    <option v-for="option in viewingIdentityOptions" :key="option.id" :value="option.id">
+                      {{ option.label }}
+                    </option>
+                  </select>
+                </div>
+              </div>
               <RouterLink to="/" class="nav-link">Home</RouterLink>
               <RouterLink
                 v-for="entity in navigationEntities"

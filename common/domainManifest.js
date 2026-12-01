@@ -4,7 +4,7 @@
 const { getEnumValues } = require('./enums');
 
 const domainManifest = {
-    schemaVersion: 11,
+    schemaVersion: 14,
     entities: {
         Character: {
             table: 'characters',
@@ -31,8 +31,6 @@ const domainManifest = {
                 retired: { type: 'boolean' },
                 deceased: { type: 'boolean', required: true },
                 short_description: { type: 'string', required: true, expository: true },
-                long_explanation: { type: 'string', expository: true },
-                secret_dm_notes: { type: 'string', expository: true, label: 'Secret DM Notes', access: { dmOnly: true, playerProposable: false } },
             },
         },
         Deity: {
@@ -46,8 +44,6 @@ const domainManifest = {
                 name: { type: 'string', required: true },
                 alignment: { type: 'string', enum: 'alignment' },
                 short_description: { type: 'string', required: true, expository: true },
-                long_explanation: { type: 'string', expository: true },
-                secret_dm_notes: { type: 'string', expository: true, label: 'Secret DM Notes', access: { dmOnly: true, playerProposable: false } },
             },
         },
         Event: {
@@ -63,8 +59,6 @@ const domainManifest = {
                 in_game_time_start: { type: 'loreDate' },
                 in_game_time_end: { type: 'loreDate' },
                 short_description: { type: 'string', required: true, expository: true },
-                long_explanation: { type: 'string', expository: true },
-                secret_dm_notes: { type: 'string', expository: true, label: 'Secret DM Notes', access: { dmOnly: true, playerProposable: false } },
             },
         },
         Item: {
@@ -77,8 +71,6 @@ const domainManifest = {
                 is_public: { type: 'boolean', required: true, hidden: true, access: { playerProposable: false } },
                 name: { type: 'string', required: true },
                 short_description: { type: 'string', required: true, expository: true },
-                long_explanation: { type: 'string', expository: true },
-                secret_dm_notes: { type: 'string', expository: true, label: 'Secret DM Notes', access: { dmOnly: true, playerProposable: false } },
             },
         },
         Organization: {
@@ -94,8 +86,6 @@ const domainManifest = {
                 established: { type: 'loreDate' },
                 disbanded: { type: 'loreDate' },
                 short_description: { type: 'string', required: true, expository: true },
-                long_explanation: { type: 'string', expository: true },
-                secret_dm_notes: { type: 'string', expository: true, label: 'Secret DM Notes', access: { dmOnly: true, playerProposable: false } },
             },
         },
         Place: {
@@ -109,9 +99,6 @@ const domainManifest = {
                 name: { type: 'string', required: true },
                 type: { type: 'string', required: true, enum: 'placeType' },
                 short_description: { type: 'string', required: true, expository: true },
-                establishments: { type: 'string', expository: true },
-                long_explanation: { type: 'string', expository: true },
-                secret_dm_notes: { type: 'string', expository: true, label: 'Secret DM Notes', access: { dmOnly: true, playerProposable: false } },
             },
         },
         Spell: {
@@ -131,8 +118,8 @@ const domainManifest = {
                 components: { type: 'string' },
                 materials: { type: 'string' },
                 duration: { type: 'string' },
-                description: { type: 'string', required: true, expository: true },
-                secret_dm_notes: { type: 'string', expository: true, label: 'Secret DM Notes', access: { dmOnly: true, playerProposable: false } },
+                short_description: { type: 'string', required: true, expository: true },
+                details: { type: 'string', required: true, expository: true },
             },
         },
         Sphere: {
@@ -168,6 +155,7 @@ const domainManifest = {
     relations: {
         EventSequence: {
             kind: 'simple',
+            heading: { labels: ['Next', 'Previous'] },
             table: 'event_sequence',
             members: [
                 { entity: 'Event', key: 'earlier_id', route: 'events' },
@@ -178,6 +166,7 @@ const domainManifest = {
         },
         PlaceContainment: {
             kind: 'simple',
+            heading: { labels: ['Parent', 'Child'] },
             table: 'place_containment',
             members: [
                 { entity: 'Place', key: 'child_id', route: 'places' },
@@ -188,6 +177,7 @@ const domainManifest = {
         },
         CharacterDeity: {
             kind: 'relationship',
+            heading: { field: 'relationship_type' },
             timeline: true,
             table: 'character_deities',
             members: [
@@ -216,6 +206,7 @@ const domainManifest = {
         },
         CharacterOrganization: {
             kind: 'relationship',
+            heading: { field: 'role' },
             timeline: true,
             table: 'character_organizations',
             members: [
@@ -245,6 +236,7 @@ const domainManifest = {
         },
         CharacterRelationship: {
             kind: 'relationship',
+            heading: { field: 'relationship_type' },
             timeline: true,
             fixedVisibilityDirection: 'first_to_second',
             table: 'character_relationships',

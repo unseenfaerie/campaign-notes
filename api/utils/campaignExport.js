@@ -49,11 +49,12 @@ async function loadCampaign(databasePath) {
         for (const [name, definition] of Object.entries(domainManifest.relations)) {
             relations[name] = await all(database, `SELECT * FROM "${definition.table}"`);
         }
+        const articles = await all(database, 'SELECT * FROM entity_articles ORDER BY position, id');
         const posts = await all(database, `SELECT posts.id, posts.title, posts.body, posts.created_at,
             users.username AS author_username FROM posts LEFT JOIN users ON users.id = posts.created_by
             ORDER BY posts.created_at DESC, posts.id DESC`);
         await run(database, 'COMMIT');
-        return { entities, relations, posts };
+        return { entities, relations, articles, posts };
     } finally {
         await close(database);
     }
@@ -78,6 +79,12 @@ function createRenderer(campaign, { multiPage = false } = {}) {
     const entities = new Map();
     const aliases = new Map();
     const unresolved = [];
+    const articlesByParent = new Map();
+    for (const article of campaign.articles || []) {
+        const key = anchor(article.entity_type, article.entity_id);
+        if (!articlesByParent.has(key)) articlesByParent.set(key, []);
+        articlesByParent.get(key).push(article);
+    }
     for (const [name, definition] of Object.entries(domainManifest.entities)) {
         if (name === 'Alias') continue;
         for (const row of campaign.entities[name]) {
@@ -272,6 +279,8 @@ function createRenderer(campaign, { multiPage = false } = {}) {
             return `<article id="${entity.key}"><h3>${escapeHtml(entity.row.name)}</h3>` +
                 (entityAliases.length ? `<p><strong>Aliases:</strong> ${entityAliases.map(escapeHtml).join(', ')}</p>` : '') +
                 fields(entity.row, definition.fields) +
+                (articlesByParent.get(entity.key) || []).map((article) =>
+                    `<section><h4>${escapeHtml(article.title)}</h4><p class="prose">${prose(article.body)}</p></section>`).join('') +
                 (related.length ? `<h4>Connections</h4><ul>${related.join('')}</ul>` : '') +
                 '<p><a href="#top">Back to index</a></p></article>';
         }).join('');
@@ -381,6 +390,8 @@ function createRenderer(campaign, { multiPage = false } = {}) {
                     `${factsHtml}</aside>` : '') +
                     (lead ? `<p class="lead prose">${prose(entity.row[lead[0]])}</p>` : '') +
                     remaining.map(([name]) => `<section><h2>${escapeHtml(label(name))}</h2><p class="prose">${prose(entity.row[name])}</p></section>`).join('') +
+                    (articlesByParent.get(entity.key) || []).map((article) =>
+                        `<section><h2>${escapeHtml(article.title)}</h2><p class="prose">${prose(article.body)}</p></section>`).join('') +
                     (related.length ? `<section class="connections"><h2>Connections</h2><ul>${related.join('')}</ul></section>` : '') +
                     '<div class="clear"></div>';
                 yield {

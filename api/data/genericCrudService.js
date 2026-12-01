@@ -124,6 +124,10 @@ function validateData(def, data, { partial = false } = {}) {
     }
 
     if (isMissing) continue;
+    if (def.kind === 'entity' && ['short_description', 'details'].includes(fieldName) && meta.required &&
+        (typeof value !== 'string' || !value.trim())) {
+      throw new Error(`Invalid value for ${fieldName}: a nonempty string is required`);
+    }
     assertValidType(fieldName, value, meta.type, meta.enum);
     validated[fieldName] = value;
   }

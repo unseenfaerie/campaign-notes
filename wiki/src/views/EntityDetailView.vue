@@ -16,6 +16,7 @@ import {
   getEntityFull,
   listEntities,
   updateEntity,
+  updateEntityArticles,
   updateRelation,
   deleteEntity,
   deleteRelation,
@@ -30,6 +31,7 @@ import {
   deleteAlias,
   type Alias,
   type DomainEntity,
+  type EntityArticle,
   type PendingProposal,
 } from '../services/domainService'
 import { refreshMentionTargets } from '../services/mentionService'
@@ -70,13 +72,18 @@ const fullData = ref<FullState | null>(null)
 const relatedSections = ref<ReturnType<typeof splitRelatedSections>>({ outgoing: [], incoming: [] })
 const dateSystem = ref<DateSystem | null>(null)
 
-const editingEntitySection = ref<'core' | 'exposition' | null>(null)
+const editingEntitySection = ref<'core' | 'exposition' | 'field' | 'article' | null>(null)
 const isEditing = computed(() => editingEntitySection.value !== null)
+const editingFieldName = ref<string | null>(null)
+const editingArticleId = ref<string | null>(null)
+const articleMarkedForRemoval = ref(false)
 const editFields = ref<EntityFieldSchema[]>([])
 const editValues = ref<Record<string, any>>({})
 const originalEditValues = ref<Record<string, any>>({})
 const saving = ref(false)
 const saveError = ref('')
+const draftArticles = ref<EntityArticle[]>([])
+const originalArticles = ref<EntityArticle[]>([])
 
 const aliases = ref<Alias[]>([])
 const draftAliases = ref<Array<{ id: number | null; alias: string }>>([])
@@ -143,6 +150,35 @@ const isEntityLocked = computed(() => Boolean(fullData.value?.entity.locked))
 const effectiveEntity = computed(() =>
   fullData.value ? withProposalView(fullData.value.entity, entityPendingProposal.value, 'entity') : {}
 )
+function articlesWithAcceptedStamps(value: unknown): EntityArticle[] {
+  if (!Array.isArray(value)) return []
+  const accepted = fullData.value?.entity.articles
+  const acceptedById = new Map<string, EntityArticle>(
+    Array.isArray(accepted) ? accepted.map((article: EntityArticle) => [article.id, article]) : []
+  )
+  return value.map((article: EntityArticle) => {
+    const original = acceptedById.get(article.id)
+    return { ...article, last_edited_by: original?.last_edited_by, last_edited_at: original?.last_edited_at }
+  })
+}
+const entityArticles = computed<EntityArticle[]>(() => {
+  const proposed = entityPendingProposal.value?.proposedChanges.articles
+  const accepted = fullData.value?.entity.articles
+  if (auth.isAdmin.value && getViewMode('entity') === 'proposed' &&
+      Array.isArray(proposed) && Array.isArray(accepted)) {
+    let index = 0
+    const merged: EntityArticle[] = []
+    for (const article of accepted as EntityArticle[]) {
+      if (article.is_private) merged.push(article)
+      else if (index < proposed.length) merged.push(proposed[index++])
+    }
+    return articlesWithAcceptedStamps(merged.concat(proposed.slice(index)))
+  }
+  return articlesWithAcceptedStamps(effectiveEntity.value.articles)
+})
+const displayedArticles = computed(() =>
+  editingEntitySection.value === 'article' ? draftArticles.value : entityArticles.value
+)
 
 const entityDisplayData = computed(() => withoutIdField(effectiveEntity.value))
 
@@ -169,6 +205,7 @@ const entityFactsData = computed(() =>
     Object.entries(entityDisplayData.value).filter(
       ([key]) =>
         !entitySchema.value?.fields.some((field) => field.name === key && field.hidden) &&
+        key !== 'articles' &&
         key !== 'name' &&
         !entitySchema.value?.fields.some((field) => field.name === key && field.expository)
     )
@@ -206,6 +243,7 @@ const relatedSectionGroups = computed(() => [
 ])
 
 const hasArticles = computed(() =>
+  entityArticles.value.length > 0 ||
   visibleEntityExpositionFields.value.length > 0 ||
   relatedSectionGroups.value.some((group) => group.sections.length > 0)
 )
@@ -312,7 +350,7 @@ async function loadDetail(options: { silent?: boolean } = {}) {
   }
   errorMessage.value = ''
   directionError.value = ''
-  editingEntitySection.value = null
+  cancelEdit()
   openAddFormRoute.value = null
   showingNewRelatedPicker.value = false
   editingRelationKey.value = null
@@ -370,6 +408,21 @@ function findRelationSchema(relatedRoute: string): RelationFormSchema | undefine
 function relationAnchor(relatedRoute: string, payload: DomainEntity): number {
   const index = payload.relationAnchorIndex
   return index === 0 || index === 1 ? index : (findRelationSchema(relatedRoute)?.anchorMemberIndex ?? 0)
+}
+
+function relationHeading(relatedRoute: string, record: DomainEntity, viewKey: string): string {
+  const schema = findRelationSchema(relatedRoute)
+  const heading = schema?.heading
+  if (!heading) return ''
+
+  const payload = relationDisplayPayloadForView(viewKey, record)
+  const anchor = relationAnchor(relatedRoute, relationPayload(record))
+  if ('labels' in heading) return heading.labels[anchor] ?? ''
+  if (record.locked) return ''
+  const field = schema.fields.find((item) => item.name === heading.field && !item.hidden && (!item.dmOnly || auth.isAdmin.value))
+  const value = payload[heading.field]
+  if (!field || typeof value !== 'string' || !value.trim()) return ''
+  return field.enum ? prettyEnumValue(value.trim()) : titleCaseLabel(value.trim())
 }
 
 function relationSelector(relatedRoute: string, payload: DomainEntity): { anchorMemberIndex?: number } {
@@ -451,8 +504,8 @@ function isSimpleRelation(relatedRoute: string): boolean {
   return findRelationSchema(relatedRoute)?.kind === 'simple'
 }
 
-function simpleRelationDescription(relatedRoute: string, record: DomainEntity): string {
-  const value = record[relatedRoute === 'spells' ? 'description' : 'short_description']
+function simpleRelationDescription(_relatedRoute: string, record: DomainEntity): string {
+  const value = record.short_description
   return typeof value === 'string' ? value : ''
 }
 
@@ -919,12 +972,17 @@ function refOptionsFor(field: EntityFieldSchema): DomainEntity[] {
 
 // Splits a relation/history payload into non-expository "facts" and expository (long-text) fields,
 // mirroring the core entity data box + description layout.
-function factsData(data: DomainEntity, fields?: EntityFieldSchema[]): DomainEntity {
+function factsData(data: DomainEntity, fields?: EntityFieldSchema[], headingField?: string): DomainEntity {
   return Object.fromEntries(
     Object.entries(data).filter(
-      ([key]) => !NON_DISPLAY_FIELDS.includes(key) && !fields?.some((field) => field.name === key && field.expository)
+      ([key]) => key !== headingField && !NON_DISPLAY_FIELDS.includes(key) && !fields?.some((field) => field.name === key && field.expository)
     )
   )
+}
+
+function relationHeadingField(relatedRoute: string): string | undefined {
+  const heading = findRelationSchema(relatedRoute)?.heading
+  return heading && 'field' in heading ? heading.field : undefined
 }
 
 function factsFields(fields?: EntityFieldSchema[]): EntityFieldSchema[] {
@@ -950,6 +1008,10 @@ function isEntityExpositionField(field: EntityFieldSchema): boolean {
   return field.name === 'name' || Boolean(field.expository)
 }
 
+function isPageExpositionField(field: EntityFieldSchema): boolean {
+  return ['name', 'short_description'].includes(field.name)
+}
+
 const entityEditorBusy = computed(() =>
   directionSavingKey.value !== null || editingRelationKey.value !== null ||
   editingHistoryKey.value !== null || openAddFormRoute.value !== null ||
@@ -967,7 +1029,7 @@ function startEdit(section: 'core' | 'exposition') {
   }
 
   editFields.value = schema.fields.filter((field) =>
-    canEditEntityField(field) && (section === 'exposition' ? isEntityExpositionField(field) : !isEntityExpositionField(field))
+    canEditEntityField(field) && (section === 'exposition' ? isPageExpositionField(field) : !isEntityExpositionField(field))
   )
   if (editFields.value.length === 0) return
   const proposed = entityPendingProposal.value
@@ -983,6 +1045,9 @@ function startEdit(section: 'core' | 'exposition') {
 
 function cancelEdit() {
   editingEntitySection.value = null
+  editingFieldName.value = null
+  editingArticleId.value = null
+  articleMarkedForRemoval.value = false
   saveError.value = ''
   newAliasValue.value = ''
   aliasInputError.value = ''
@@ -1002,6 +1067,78 @@ function addDraftAlias(): boolean {
   newAliasValue.value = ''
   aliasInputError.value = ''
   return true
+}
+
+function editableEntityRecord(): DomainEntity {
+  const entity = fullData.value?.entity ?? {}
+  const proposal = entityPendingProposal.value
+  return proposal ? { ...entity, ...proposal.proposedChanges } : entity
+}
+
+function canEditExpositoryField(name: string): boolean {
+  const field = entitySchema.value?.fields.find((entry) => entry.name === name)
+  return Boolean(field && field.expository && !isPageExpositionField(field) && canEditEntityField(field))
+}
+
+function openSectionForEditing(event?: Event) {
+  const details = (event?.currentTarget as HTMLElement | null)?.closest('details')
+  if (details) details.open = true
+}
+
+function startEditExpositoryField(name: string, event?: Event) {
+  if (isEditing.value || entityEditorBusy.value || !canEditExpositoryField(name)) return
+  const field = entitySchema.value?.fields.find((entry) => entry.name === name)
+  if (!field) return
+  editFields.value = [field]
+  editValues.value = fieldValuesFromRecord(editFields.value, editableEntityRecord())
+  originalEditValues.value = { ...editValues.value }
+  editingFieldName.value = name
+  editingEntitySection.value = 'field'
+  saveError.value = ''
+  if (entityPendingProposal.value) setViewMode('entity', 'proposed')
+  openSectionForEditing(event)
+}
+
+const canEditArticles = computed(() =>
+  props.entityRoute !== 'aliases' && !isEntityLocked.value && canEditEntityExposition.value
+)
+
+function canEditArticle(id: string): boolean {
+  const articles = editableEntityRecord().articles
+  return canEditArticles.value && Array.isArray(articles) && articles.some((article) => article.id === id)
+}
+
+function startEditArticle(id?: string, event?: Event) {
+  if (isEditing.value || entityEditorBusy.value || !canEditArticles.value || (id && !canEditArticle(id))) return
+  const articles = editableEntityRecord().articles
+  draftArticles.value = articlesWithAcceptedStamps(articles)
+  originalArticles.value = draftArticles.value.map((article) => ({ ...article }))
+  editFields.value = []
+  editValues.value = {}
+  originalEditValues.value = {}
+  articleMarkedForRemoval.value = false
+  saveError.value = ''
+  if (entityPendingProposal.value) setViewMode('entity', 'proposed')
+  if (id) {
+    editingArticleId.value = id
+  } else {
+    editingArticleId.value = newArticleId()
+    draftArticles.value.unshift({ id: editingArticleId.value, title: '', body: '', is_private: false })
+  }
+  editingEntitySection.value = 'article'
+  openSectionForEditing(event)
+}
+
+function newArticleId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function moveArticle(index: number, offset: number) {
+  const target = index + offset
+  if (target < 0 || target >= draftArticles.value.length) return
+  const [article] = draftArticles.value.splice(index, 1)
+  if (article) draftArticles.value.splice(target, 0, article)
 }
 
 function buildEditPayload(): Record<string, unknown> {
@@ -1028,6 +1165,18 @@ async function saveEdit() {
 
   try {
     const payload = buildEditPayload()
+    const articles = articleMarkedForRemoval.value
+      ? draftArticles.value.filter((article) => article.id !== editingArticleId.value)
+      : draftArticles.value
+    if (editingEntitySection.value === 'article' && !articleMarkedForRemoval.value) {
+      const article = articles.find((entry) => entry.id === editingArticleId.value)
+      if (!article || !article.title.trim() || !article.body.trim()) {
+        throw new Error('Article title and text are required.')
+      }
+    }
+    const articlesChanged = editingEntitySection.value === 'article' &&
+      JSON.stringify(articles) !== JSON.stringify(originalArticles.value)
+    if (articlesChanged && !auth.isAdmin.value) payload.articles = articles.map(({ id, title, body }) => ({ id, title, body }))
     if (Object.keys(payload).length > 0) {
       if (auth.isAdmin.value) {
         const updated = await updateEntity(props.entityRoute, props.id, payload)
@@ -1046,6 +1195,13 @@ async function saveEdit() {
         setViewMode('entity', 'proposed')
       }
       originalEditValues.value = { ...editValues.value }
+      savedChanges = true
+    }
+
+    if (articlesChanged && auth.isAdmin.value) {
+      const updatedArticles = await updateEntityArticles(props.entityRoute, props.id, articles)
+      if (fullData.value) fullData.value.entity.articles = updatedArticles
+      originalArticles.value = updatedArticles.map((article) => ({ ...article }))
       savedChanges = true
     }
 
@@ -1084,11 +1240,13 @@ const canEditEntityCore = computed(() =>
   (entitySchema.value?.fields || []).some((field) => !isEntityExpositionField(field) && canEditEntityField(field))
 )
 const canEditEntityExposition = computed(() =>
-  (entitySchema.value?.fields || []).some((field) => isEntityExpositionField(field) && canEditEntityField(field))
+  (entitySchema.value?.fields || []).some((field) => isPageExpositionField(field) && canEditEntityField(field))
 )
 const entityEditDirty = computed(() =>
   isEditing.value && (
     JSON.stringify(editValues.value) !== JSON.stringify(originalEditValues.value) ||
+    (editingEntitySection.value === 'article' &&
+      (articleMarkedForRemoval.value || JSON.stringify(draftArticles.value) !== JSON.stringify(originalArticles.value))) ||
     (editingEntitySection.value === 'exposition' && auth.isAdmin.value && (
       Boolean(newAliasValue.value.trim()) ||
       JSON.stringify(draftAliases.value) !== JSON.stringify(aliases.value.map(({ id, alias }) => ({ id, alias })))
@@ -1152,13 +1310,23 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
         </p>
       </div>
       <div
-        v-if="fullData && !isEntityLocked && ((!loading && !errorMessage && hasArticles) || (auth.isAdmin.value && !isEditing && !entityPendingProposal))"
+        v-if="fullData && !isEntityLocked && ((!loading && !errorMessage && hasArticles) || (canEditArticles && !hasArticles && !isEditing) || (auth.isAdmin.value && !isEditing && !entityPendingProposal))"
         class="entity-detail-actions"
       >
         <div v-if="!loading && !errorMessage && hasArticles" class="article-controls" role="group" aria-label="Article display">
-          <button type="button" class="secondary-button" @click="setArticlesExpanded(true)">Expand all</button>
-          <button type="button" class="secondary-button" @click="setArticlesExpanded(false)">Collapse all</button>
+          <button type="button" class="secondary-button" :disabled="isEditing" @click="setArticlesExpanded(true)">Expand all</button>
+          <button type="button" class="secondary-button" :disabled="isEditing" @click="setArticlesExpanded(false)">Collapse all</button>
         </div>
+        <button
+          v-if="canEditArticles && !hasArticles && !isEditing"
+          type="button"
+          class="secondary-button"
+          aria-label="Add article"
+          :disabled="entityEditorBusy"
+          @click="startEditArticle()"
+        >
+          Add article
+        </button>
         <button
           v-if="auth.isAdmin.value && !isEditing && !entityPendingProposal"
           type="button"
@@ -1195,7 +1363,15 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           @accept="acceptPendingProposal(entityPendingProposal)"
           @reject="rejectPendingProposal(entityPendingProposal)"
           @revoke="revokePendingProposal(entityPendingProposal)"
-        />
+        >
+          <template #view-toggle>
+            <ProposalViewToggle
+              :model-value="getViewMode('entity')"
+              :disabled="isEditing"
+              @update:model-value="(mode) => setViewMode('entity', mode)"
+            />
+          </template>
+        </ProposalBanner>
         <p v-if="entityPendingProposal && isProposalAuthor(entityPendingProposal)" class="field-hint">
           You can continue editing this proposal until the DM reviews it. Restoring all fields to their accepted values withdraws it.
         </p>
@@ -1312,6 +1488,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
               </template>
             </template>
           </FieldList>
+          <LastEditedStamp :by="(fullData.entity as any).last_edited_by" :at="(fullData.entity as any).last_edited_at" />
         </div>
         <div ref="entityDetailContent" class="entity-detail-content">
           <div v-if="entityExpositoryFields.length > 0 || canEditEntityExposition || editingEntitySection === 'exposition'" class="entity-long-description">
@@ -1377,26 +1554,106 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
             </form>
           </div>
 
-        <LastEditedStamp :by="(fullData.entity as any).last_edited_by" :at="(fullData.entity as any).last_edited_at" />
-        <ProposalViewToggle
-          v-if="entityPendingProposal"
-          :model-value="getViewMode('entity')"
-          @update:model-value="(mode) => setViewMode('entity', mode)"
-        />
-
       <template v-for="field in visibleEntityExpositionFields" :key="field.name">
         <details
           class="collapsible article-section detail-article-section"
           open
         >
-          <summary>
+          <summary class="inline-edit-heading">
             <span class="collapsible-heading">{{ field.label || prettyFieldName(field.name) }}</span>
+            <EditButton
+              v-if="canEditExpositoryField(field.name)"
+              :label="`Edit ${field.label || prettyFieldName(field.name)}`"
+              :disabled="isEditing || entityEditorBusy"
+              @click.stop.prevent="startEditExpositoryField(field.name, $event)"
+            />
           </summary>
           <div class="collapsible-body entity-long-description">
-            <p><LinkifiedText :text="field.value" /></p>
+            <form v-if="editingEntitySection === 'field' && editingFieldName === field.name" class="entity-form" @submit.prevent="saveEdit">
+              <fieldset class="inline-editor-fields" :disabled="saving">
+                <div class="form-row">
+                  <label :for="`edit-field-${field.name}`">{{ field.label || prettyFieldName(field.name) }}</label>
+                  <textarea :id="`edit-field-${field.name}`" v-model="editValues[field.name]" rows="5" :required="editFields[0]?.required"></textarea>
+                </div>
+              </fieldset>
+              <div class="form-actions">
+                <button class="primary-button" type="submit" :disabled="saving">{{ saving ? 'Saving...' : (auth.isAdmin.value ? 'Save' : (entityPendingProposal ? 'Update Proposal' : 'Submit Proposal')) }}</button>
+                <button class="secondary-button" type="button" :disabled="saving" @click="cancelEdit">Cancel</button>
+              </div>
+              <p v-if="saveError" class="status-card error" role="alert">{{ saveError }}</p>
+            </form>
+            <p v-else><LinkifiedText :text="field.value" /></p>
           </div>
         </details>
       </template>
+
+      <CollapseSection
+        v-if="displayedArticles.length > 0"
+        class="article-section detail-article-section main-content-section"
+        title="Main Content"
+        :count="displayedArticles.length"
+        :initially-open="true"
+      >
+        <template v-if="canEditArticles" #header-actions>
+          <button
+            type="button"
+            class="related-section-add-button"
+            aria-label="Add article"
+            title="Add article"
+            :disabled="isEditing || entityEditorBusy"
+            @click="startEditArticle(undefined, $event)"
+          >
+            +
+          </button>
+        </template>
+      <details v-for="(article, index) in displayedArticles" :key="article.id" class="collapsible detail-article-section main-content-article related-record" open>
+        <summary class="inline-edit-heading related-record-heading">
+          <span class="collapsible-heading" :class="{ 'private-article-heading': article.is_private }">
+            {{ article.title || 'New article' }}
+            <span v-if="article.is_private" class="badge">Private</span>
+          </span>
+          <EditButton
+            v-if="canEditArticles"
+            :label="`Edit ${article.title || 'article'}`"
+            :disabled="isEditing || entityEditorBusy || !canEditArticle(article.id)"
+            @click.stop.prevent="startEditArticle(article.id, $event)"
+          />
+        </summary>
+        <div class="collapsible-body entity-long-description">
+          <form v-if="editingEntitySection === 'article' && editingArticleId === article.id" class="entity-form" @submit.prevent="saveEdit">
+            <fieldset class="inline-editor-fields" :disabled="saving">
+              <template v-if="!articleMarkedForRemoval">
+                <div class="form-row">
+                  <label :for="`article-title-${article.id}`">Article title</label>
+                  <input :id="`article-title-${article.id}`" v-model="article.title" type="text" required />
+                </div>
+                <div class="form-row">
+                  <label :for="`article-body-${article.id}`">Article text</label>
+                  <textarea :id="`article-body-${article.id}`" v-model="article.body" rows="5" required></textarea>
+                </div>
+                <div class="button-group">
+                  <button type="button" class="secondary-button" :disabled="index === 0" @click="moveArticle(index, -1)">Move up</button>
+                  <button type="button" class="secondary-button" :disabled="index === draftArticles.length - 1" @click="moveArticle(index, 1)">Move down</button>
+                  <label v-if="auth.isAdmin.value"><input v-model="article.is_private" type="checkbox" /> Private</label>
+                  <button type="button" class="danger-button" @click="articleMarkedForRemoval = true">Remove article</button>
+                </div>
+              </template>
+              <template v-else>
+                <p>Save to remove this article, or undo to keep it.</p>
+                <button type="button" class="secondary-button" @click="articleMarkedForRemoval = false">Undo removal</button>
+              </template>
+            </fieldset>
+            <div class="form-actions">
+              <button class="primary-button" type="submit" :disabled="saving">{{ saving ? 'Saving...' : (auth.isAdmin.value ? 'Save' : (entityPendingProposal ? 'Update Proposal' : 'Submit Proposal')) }}</button>
+              <button class="secondary-button" type="button" :disabled="saving" @click="cancelEdit">Cancel</button>
+            </div>
+            <p v-if="saveError" class="status-card error" role="alert">{{ saveError }}</p>
+          </form>
+          <p v-else><LinkifiedText :text="article.body" /></p>
+          <LastEditedStamp :by="article.last_edited_by" :at="article.last_edited_at" />
+        </div>
+      </details>
+      </CollapseSection>
 
       <fieldset class="related-edit-lock" :disabled="isEditing">
       <p v-if="directionError" class="status-card error" role="alert">{{ directionError }}</p>
@@ -1464,11 +1721,8 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
                     {{ relatedRecordLabel(record) }}
                   </RouterLink>
                   <template v-else>{{ relatedRecordLabel(record) }}</template>
-                  <small v-if="entityRoute === 'places' && relatedRoute === 'places'">
-                    ({{ relationPayload(record).relationAnchorIndex === 0 ? 'Parent' : 'Child' }})
-                  </small>
-                  <small v-else-if="entityRoute === 'events' && relatedRoute === 'events'">
-                    ({{ relationPayload(record).relationAnchorIndex === 0 ? 'Next' : 'Previous' }})
+                  <small v-if="relationHeading(relatedRoute, record, recordKey(group.key, relatedRoute, record, index))">
+                    ({{ relationHeading(relatedRoute, record, recordKey(group.key, relatedRoute, record, index)) }})
                   </small>
                 </h4>
                 <EditButton
@@ -1630,9 +1884,9 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
             <template v-else-if="showRelationMetadata(record)">
               <div class="entity-overview">
                 <FieldList
-                  v-if="Object.keys(factsData(relationDisplayPayloadForView(recordKey(group.key, relatedRoute, record, index), record), relationSchemaForRoute(relatedRoute)[0]?.fields)).length > 0"
+                  v-if="Object.keys(factsData(relationDisplayPayloadForView(recordKey(group.key, relatedRoute, record, index), record), relationSchemaForRoute(relatedRoute)[0]?.fields, relationHeadingField(relatedRoute))).length > 0"
                   class="entity-facts"
-                  :data="factsData(relationDisplayPayloadForView(recordKey(group.key, relatedRoute, record, index), record), relationSchemaForRoute(relatedRoute)[0]?.fields)"
+                  :data="factsData(relationDisplayPayloadForView(recordKey(group.key, relatedRoute, record, index), record), relationSchemaForRoute(relatedRoute)[0]?.fields, relationHeadingField(relatedRoute))"
                   :fields="factsFields(relationSchemaForRoute(relatedRoute)[0]?.fields)"
                 />
                 <div
