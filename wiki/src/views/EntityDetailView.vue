@@ -1103,7 +1103,7 @@ function startEditArticle(id?: string, event?: Event) {
     editingArticleId.value = id
   } else {
     editingArticleId.value = newArticleId()
-    draftArticles.value.push({ id: editingArticleId.value, title: '', body: '', is_private: false })
+    draftArticles.value.unshift({ id: editingArticleId.value, title: '', body: '', is_private: false })
   }
   editingEntitySection.value = 'article'
   openSectionForEditing(event)

@@ -408,8 +408,9 @@ test('adds, validates, removes and cancels articles without changing saved data 
     const { editor } = await renderDetail(null, { articles })
     editor.startEditArticle()
     assert.equal(editor.entityEditDirty.value, true)
-    const added = editor.draftArticles.value[1]
+    const added = editor.draftArticles.value[0]
     assert.ok(added.id)
+    assert.equal(editor.draftArticles.value[1].id, 'one')
     added.title = '  '
     added.body = 'Body'
     requests = []
@@ -421,11 +422,11 @@ test('adds, validates, removes and cancels articles without changing saved data 
     assert.deepEqual(editor.fullData.value.entity.articles, articles)
 
     editor.startEditArticle()
-    editor.draftArticles.value[1].title = 'New story'
-    editor.draftArticles.value[1].body = 'Body'
+    editor.draftArticles.value[0].title = 'New story'
+    editor.draftArticles.value[0].body = 'Body'
     await editor.saveEdit()
     assert.equal(requests[0].url, '/api/characters/hero/articles')
-    assert.equal(editor.fullData.value.entity.articles[1].title, 'New story')
+    assert.equal(editor.fullData.value.entity.articles[0].title, 'New story')
     editor.startEditArticle('one')
     editor.articleMarkedForRemoval.value = true
     assert.equal(editor.entityEditDirty.value, true)
