@@ -12,6 +12,9 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
 - Access token storage in localStorage.
 - Automatic Bearer auth header on API content requests.
 - Left navigation for entity routes.
+- The first navigation item links to the current character, when there is one.
+  When other identities are available, use the adjacent arrow to switch characters
+  or, for DMs, to Omniscient.
 - The DM's Proposal Inbox navigation shows a pending count, refreshed on navigation,
   after review, when returning to the tab, and every minute while the tab is visible.
 - Generic entity list pages for each route, alphabetized without a leading "The".
