@@ -57,7 +57,9 @@ const filteredRecords = computed(() => {
 
 const sortedRecords = computed(() => {
   return [...filteredRecords.value].sort((a, b) => {
-    return getDisplayLabel(a).localeCompare(getDisplayLabel(b))
+    const left = getDisplayLabel(a).replace(/^the\s+/i, '')
+    const right = getDisplayLabel(b).replace(/^the\s+/i, '')
+    return left.localeCompare(right)
   })
 })
 

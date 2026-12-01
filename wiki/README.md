@@ -14,7 +14,7 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
 - Left navigation for entity routes.
 - The DM's Proposal Inbox navigation shows a pending count, refreshed on navigation,
   after review, when returning to the tab, and every minute while the tab is visible.
-- Generic entity list pages for each route.
+- Generic entity list pages for each route, alphabetized without a leading "The".
 - Generic entity detail page using GET /api/:entityRoute/:id/full.
 - Edit entity core data separately from its name, aliases, short description,
   and DM notes using the pencils beside core data and the entity name. Each
