@@ -86,6 +86,9 @@ posts with author names. It excludes accounts, sessions, proposals, and audit
 records. It is a read-only snapshot, not a backup, and must be regenerated to
 include later changes.
 
+Entity articles can be marked Private by a DM. Private articles are visible only
+to DMs in the wiki, but are included in these DM exports.
+
 ## Configuration and authentication
 
 For local development, create `.env` from the checked-in

@@ -181,7 +181,7 @@ describe('metaRouter', () => {
         expect(longExplanation).toBeUndefined();
     });
 
-    it('exposes secret DM notes only in DM schemas and marks them non-proposable', async () => {
+    it('does not expose the retired secret notes field in entity schemas', async () => {
         const dmResponse = await request(app)
             .get('/api/meta')
             .set('Authorization', bearerToken('dm'));
@@ -190,16 +190,8 @@ describe('metaRouter', () => {
             .set('Authorization', bearerToken('player'));
 
         for (const route of ['characters', 'deities', 'events', 'items', 'organizations', 'places', 'spells']) {
-            const dmField = dmResponse.body.entities.find((entity) => entity.route === route)
-                .fields.find((field) => field.name === 'secret_dm_notes');
-            expect(dmField).toMatchObject({
-                type: 'string',
-                expository: true,
-                label: 'Secret DM Notes',
-                dmOnly: true,
-            });
-            expect(dmField.proposable).toBeUndefined();
-
+            const dmFields = dmResponse.body.entities.find((entity) => entity.route === route).fields;
+            expect(dmFields.some((field) => field.name === 'secret_dm_notes')).toBe(false);
             const playerFields = playerResponse.body.entities.find((entity) => entity.route === route).fields;
             expect(playerFields.some((field) => field.name === 'secret_dm_notes')).toBe(false);
         }

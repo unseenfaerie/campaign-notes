@@ -57,6 +57,25 @@ const {
 
 const router = express.Router();
 
+function mergePlayerArticles(current, proposed) {
+    const privateIds = new Set(current.filter((article) => article.is_private).map((article) => article.id));
+    if (proposed.some((article) => article.is_private || privateIds.has(article.id))) {
+        throw new Error('Invalid articles: private articles cannot be proposed');
+    }
+    const publicArticles = proposed.map((article) => ({ ...article, is_private: false }));
+    let index = 0;
+    const merged = [];
+    for (const article of current) {
+        if (article.is_private) {
+            const { id, title, body, is_private } = article;
+            merged.push({ id, title, body, is_private });
+        } else if (index < publicArticles.length) {
+            merged.push(publicArticles[index++]);
+        }
+    }
+    return merged.concat(publicArticles.slice(index));
+}
+
 router.use((req, res, next) => {
     const sendJson = res.json.bind(res);
     res.json = (body) => sendJson(req.auth && req.auth.role === 'dm' ? body : stripDmOnlyFields(body));
@@ -603,7 +622,9 @@ router.post('/proposals/:proposalId/accept', async (req, res) => {
                         const id = proposal.target_key[def.idField];
                         const record = await service.getOne(proposal.resource_name, proposal.target_key);
                         if (!record) throw new Error('Article parent does not exist');
-                        await replaceArticles(database, proposal.resource_name, id, articles, proposer?.username);
+                        const existing = await getArticles(proposal.resource_name, id, database);
+                        await replaceArticles(database, proposal.resource_name, id,
+                            mergePlayerArticles(existing, articles), proposer?.username);
                         if (Object.keys(changes).length) {
                             await service.update(proposal.resource_name, proposal.target_key, changes, {
                                 actorUsername: proposer ? proposer.username : undefined,
@@ -952,12 +973,16 @@ async function handleEntityProposal(req, res) {
             }
             const { articles, ...fieldChanges } = rawChanges;
             const changes = filterProposableChanges(fieldChanges, entityDef.fields, { enforceRequiredText: true });
+            const existingArticles = articles !== undefined || pending?.proposed_changes?.articles !== undefined
+                ? await getArticles(entityName, idValue) : null;
             if (articles !== undefined) {
                 if (entityName === 'Alias') throw new Error('Invalid articles: aliases cannot have articles');
                 changes.articles = validateArticles(articles);
+                mergePlayerArticles(existingArticles, changes.articles);
             }
-            const current = articles !== undefined || pending?.proposed_changes?.articles !== undefined
-                ? { ...record, articles: (await getArticles(entityName, idValue)).map(({ id, title, body }) => ({ id, title, body })) } : record;
+            const current = existingArticles
+                ? { ...record, articles: existingArticles.filter((article) => !article.is_private)
+                    .map(({ id, title, body, is_private }) => ({ id, title, body, is_private })) } : record;
             const diff = diffAgainstCurrent({ ...(pending?.proposed_changes || {}), ...changes }, current);
             if (diff.articles && JSON.stringify(diff.articles) === JSON.stringify(current.articles)) delete diff.articles;
             if (isAmendment) {

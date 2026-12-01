@@ -18,8 +18,9 @@ function all(database, sql, params = []) {
 }
 
 async function getArticles(entityType, entityId, database = db) {
-    return all(database, `SELECT id, title, body, last_edited_by, last_edited_at FROM entity_articles
+    const articles = await all(database, `SELECT id, title, body, is_private, last_edited_by, last_edited_at FROM entity_articles
         WHERE entity_type = ? AND entity_id = ? ORDER BY position, id`, [entityType, entityId]);
+    return articles.map((article) => ({ ...article, is_private: Boolean(article.is_private) }));
 }
 
 async function replaceArticles(database, entityType, entityId, input, actorUsername) {
@@ -37,14 +38,14 @@ async function replaceArticles(database, entityType, entityId, input, actorUsern
     for (const [position, article] of articles.entries()) {
         const previous = owned.get(article.id);
         if (previous) {
-            const changed = previous.title !== article.title || previous.body !== article.body;
-            await run(database, `UPDATE entity_articles SET title = ?, body = ?, position = ?, last_edited_by = ?, last_edited_at = ?
+            const changed = previous.title !== article.title || previous.body !== article.body || previous.is_private !== article.is_private;
+            await run(database, `UPDATE entity_articles SET title = ?, body = ?, is_private = ?, position = ?, last_edited_by = ?, last_edited_at = ?
                 WHERE id = ? AND entity_type = ? AND entity_id = ?`,
-            [article.title, article.body, position, changed ? actorUsername : previous.last_edited_by,
+            [article.title, article.body, Number(article.is_private), position, changed ? actorUsername : previous.last_edited_by,
                 changed ? editedAt : previous.last_edited_at, article.id, entityType, entityId]);
         } else {
-            await run(database, `INSERT INTO entity_articles (id, entity_type, entity_id, title, body, position, last_edited_by, last_edited_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [article.id, entityType, entityId, article.title, article.body, position, actorUsername, editedAt]);
+            await run(database, `INSERT INTO entity_articles (id, entity_type, entity_id, title, body, position, is_private, last_edited_by, last_edited_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [article.id, entityType, entityId, article.title, article.body, position, Number(article.is_private), actorUsername, editedAt]);
         }
     }
     const retained = new Set(articles.map((article) => article.id));

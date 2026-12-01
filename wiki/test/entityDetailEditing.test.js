@@ -24,9 +24,8 @@ const fields = [
     { name: 'type', type: 'string', proposable: true },
     { name: 'short_description', type: 'string', required: true, expository: true, proposable: true },
     { name: 'details', type: 'string', required: true, expository: true, proposable: true },
-    { name: 'secret_dm_notes', type: 'string', expository: true, dmOnly: true },
 ]
-const entity = { id: 'hero', name: 'Hero', type: 'Warrior', short_description: 'A hero', details: '', secret_dm_notes: '' }
+const entity = { id: 'hero', name: 'Hero', type: 'Warrior', short_description: 'A hero', details: '' }
 
 before(async () => {
     globalThis.document = { title: 'Wiki' }
@@ -208,17 +207,14 @@ test('shows simple related entity descriptions and allows individual collapse', 
 test('edits spell details separately from page exposition', async () => {
     role = 'dm'
     await auth.login('user', 'password')
-    const values = { details: 'Spell details', secret_dm_notes: 'DM secret' }
+    const values = { details: 'Spell details' }
     const { html } = await renderDetail(null, values)
     assert.match(html, /class="entity-short-description"[^>]*>.*?A hero/s)
     assert.match(html, /class="entity-detail-content">.*?class="entity-short-description".*?Details/s)
     assert.match(html, /class="collapsible-heading">Details<\/span>.*?aria-label="Edit Details".*?Spell details/s)
-    assert.match(html, /class="collapsible-heading">Secret Dm Notes<\/span>.*?DM secret/s)
-    assert.doesNotMatch(html, /aria-label="Edit Secret Dm Notes"/)
 
     const editing = await renderDetail('exposition', values)
     assert.doesNotMatch(editing.html, /id="edit-field-details"/)
-    assert.match(editing.html, /id="edit-field-secret_dm_notes"/)
 
     const details = await renderDetail(null, values, [], null, (editor) => editor.startEditExpositoryField('details'))
     assert.match(details.html, /<textarea[^>]*id="edit-field-details"[^>]*required/)
@@ -322,6 +318,7 @@ test('edits one article at a time and proposes its reordered collection', async 
     const { editor, html } = await renderDetail(null, { articles }, [], null, (editor) => editor.startEditArticle('two'))
     assert.match(html, /aria-label="Edit Early years"[^>]*disabled/)
     assert.match(html, /Article title.*Later years.*Article text/s)
+    assert.doesNotMatch(html, /> Private<\/label>/)
     assert.match(html, /aria-label="Add article"[^>]*disabled/)
     editor.startEditArticle('one')
     assert.equal(editor.editingArticleId.value, 'two')
@@ -335,6 +332,44 @@ test('edits one article at a time and proposes its reordered collection', async 
             { id: 'one', title: 'Early years', body: 'A beginning' },
         ],
     })
+})
+
+test('allows only DMs to change article privacy and saves it', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const articles = [{ id: 'secret', title: 'Secret DM Notes', body: 'Hidden', is_private: true }]
+    const { editor, html } = await renderDetail(null, { articles }, [], null, (state) => state.startEditArticle('secret'))
+    assert.match(html, /Move down<\/button>\s*<label><input(?=[^>]*type="checkbox")(?=[^>]*checked)[^>]*> Private<\/label>/)
+    editor.draftArticles.value[0].is_private = false
+    requests = []
+    await editor.saveEdit()
+    assert.deepEqual(JSON.parse(requests[0].options.body), [{ ...articles[0], is_private: false }])
+})
+
+test('marks private article headings while leaving public headings unchanged', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const articles = [
+        { id: 'public', title: 'History', body: 'Known', is_private: false },
+        { id: 'private', title: 'Secret DM Notes', body: 'Hidden', is_private: true },
+    ]
+    const { html } = await renderDetail(null, { articles })
+    assert.match(html, /class="collapsible-heading">History\s*<!----><\/span>/)
+    assert.match(html, /class="[^"]*private-article-heading[^"]*">\s*Secret DM Notes\s*<span class="badge">Private<\/span>/)
+})
+
+test('shows private articles in the DM proposed view without treating them as proposed deletions', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const articles = [
+        { id: 'public', title: 'History', body: 'Original', is_private: false },
+        { id: 'secret', title: 'Secret DM Notes', body: 'Hidden', is_private: true },
+    ]
+    const proposal = { id: 7, proposedById: 'player', proposedChanges: {
+        articles: [{ id: 'public', title: 'History', body: 'Updated', is_private: false }],
+    } }
+    const { html } = await renderDetail(null, { articles, pendingProposal: proposal })
+    assert.match(html, /History.*?Updated.*?Secret DM Notes.*?Hidden/s)
 })
 
 test('shows independent accepted stamps in the core box and each article, including proposed views', async () => {
@@ -586,7 +621,6 @@ test('groups name with exposition and saves or proposes both without including c
         assert.match(html, /<input[^>]*id="edit-field-name"[^>]*type="text"/)
         assert.match(html, /<textarea[^>]*id="edit-field-short_description"/)
         assert.doesNotMatch(html, /id="edit-field-type"/)
-        assert.equal(html.includes('edit-field-secret_dm_notes'), role === 'dm')
         editor.editValues.value.name = 'Renamed'
         editor.editValues.value.short_description = 'Updated'
         await editor.saveEdit()

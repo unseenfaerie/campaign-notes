@@ -8,6 +8,7 @@ const { buildAllCreateTableSql } = require('../../data/schemaBuilder');
 const { loadCampaign, createRenderer } = require('../campaignExport');
 const articleMigration = require('../../migrations/012-entity-articles');
 const articleAuditMigration = require('../../migrations/013-article-audit');
+const articlePrivacyMigration = require('../../migrations/014-private-articles');
 
 function run(database, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -39,6 +40,7 @@ describe('offline campaign export', () => {
         await run(database, 'CREATE TABLE edit_proposals (id INTEGER, resource_name TEXT, target_kind TEXT, status TEXT, proposed_changes TEXT)');
         await articleMigration.up(database);
         await articleAuditMigration.up(database);
+        await articlePrivacyMigration.up(database);
         await run(database, 'CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY)');
         await run(database, 'INSERT INTO schema_migrations VALUES (?)', [domainManifest.schemaVersion]);
         await run(database, 'CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT)');
@@ -112,11 +114,12 @@ describe('offline campaign export', () => {
         for (const match of html.matchAll(/href="#([^"]+)"/g)) expect(anchors).toContain(match[1]);
     });
 
-    it('omits secret DM notes from rendered exports', async () => {
+    it('includes private articles in the DM export', async () => {
         const campaign = await loadCampaign(databasePath);
-        campaign.entities.Character[0].secret_dm_notes = 'Players must never see this.';
+        campaign.articles.push({ entity_type: 'Character', entity_id: 'hero', title: 'Secret DM Notes',
+            body: 'Players must never see this.', is_private: 1 });
 
-        expect(createRenderer(campaign)).not.toContain('Players must never see this.');
+        expect(createRenderer(campaign)).toContain('Players must never see this.');
     });
 
     it('does not link ambiguous names and preserves dangling records', async () => {

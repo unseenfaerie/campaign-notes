@@ -10,6 +10,7 @@ const timelineMigration = require('../../migrations/010-relation-timelines');
 const characterDirectionMigration = require('../../migrations/011-character-relationship-direction');
 const articleMigration = require('../../migrations/012-entity-articles');
 const articleAuditMigration = require('../../migrations/013-article-audit');
+const articlePrivacyMigration = require('../../migrations/014-private-articles');
 
 function run(database, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -87,6 +88,26 @@ describe('MigrationService', () => {
         expect(await get(database, 'SELECT * FROM entity_articles')).toEqual({
             id: 'one', title: 'History', body: 'Text', last_edited_by: null, last_edited_at: null,
         });
+    });
+
+    it('moves legacy notes to private articles after existing articles and removes the old column', async () => {
+        for (const sql of buildAllCreateTableSql()) await run(database, sql);
+        await run(database, 'CREATE TABLE edit_proposals (id INTEGER, resource_name TEXT, target_kind TEXT, status TEXT, proposed_changes TEXT)');
+        await run(database, 'ALTER TABLE places ADD COLUMN secret_dm_notes TEXT');
+        await run(database, `INSERT INTO places (id, name, type, is_public, short_description, secret_dm_notes)
+            VALUES ('town', 'Town', 'town', 1, 'Summary', 'Hidden history'),
+                   ('empty', 'Empty', 'town', 1, 'Summary', ' ')`);
+        await articleMigration.up(database);
+        await articleAuditMigration.up(database);
+        await run(database, `INSERT INTO entity_articles (id, entity_type, entity_id, title, body, position)
+            VALUES ('public', 'Place', 'town', 'History', 'Public', 0)`);
+        const service = new MigrationService(database, { expectedVersion: 14, migrations: [articlePrivacyMigration] });
+        await service.applyLatest();
+        expect(await get(database, `SELECT title, body, position, is_private FROM entity_articles WHERE entity_id = 'town' AND is_private = 1`))
+            .toEqual({ title: 'Secret DM Notes', body: 'Hidden history', position: 1, is_private: 1 });
+        expect(await get(database, `SELECT count(*) AS count FROM entity_articles WHERE entity_id = 'empty'`)).toEqual({ count: 0 });
+        expect(await get(database, `SELECT is_private FROM entity_articles WHERE id = 'public'`)).toEqual({ is_private: 0 });
+        await expect(get(database, 'SELECT secret_dm_notes FROM places')).rejects.toThrow();
     });
 
     it('applies the v1 baseline once and is idempotent', async () => {
@@ -228,8 +249,8 @@ describe('MigrationService', () => {
     });
 
     it('adds secret DM note columns to the seven eligible entity tables without losing rows', async () => {
-        const entities = Object.values(domainManifest.entities)
-            .filter((entity) => entity.fields.secret_dm_notes?.access?.dmOnly);
+        const entities = ['Character', 'Deity', 'Event', 'Item', 'Organization', 'Place', 'Spell']
+            .map((name) => domainManifest.entities[name]);
 
         for (const entity of entities) {
             await run(database, `CREATE TABLE ${entity.table} (id TEXT PRIMARY KEY)`);

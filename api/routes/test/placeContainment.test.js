@@ -9,6 +9,7 @@ const { buildAllCreateTableSql } = require('../../data/schemaBuilder');
 const proposalMigration = require('../../migrations/002-audit-and-proposals');
 const articleMigration = require('../../migrations/012-entity-articles');
 const articleAuditMigration = require('../../migrations/013-article-audit');
+const articlePrivacyMigration = require('../../migrations/014-private-articles');
 const containmentMigration = require('../../migrations/008-place-containment');
 const router = require('../domainRouter');
 
@@ -30,6 +31,7 @@ beforeAll(async () => {
     await proposalMigration.up(db);
     await articleMigration.up(db);
     await articleAuditMigration.up(db);
+    await articlePrivacyMigration.up(db);
     await containmentMigration.up(db);
 });
 

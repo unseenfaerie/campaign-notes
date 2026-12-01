@@ -690,6 +690,12 @@ a:hover {
     font-size: 1.06rem;
 }
 
+.private-article-heading,
+.private-article-heading a,
+.private-article-heading a:hover {
+    color: var(--ink-700);
+}
+
 .related-record h4 {
     margin: 0 0 0.4rem;
     font-family: var(--font-display);

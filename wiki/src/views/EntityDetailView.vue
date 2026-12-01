@@ -161,7 +161,21 @@ function articlesWithAcceptedStamps(value: unknown): EntityArticle[] {
     return { ...article, last_edited_by: original?.last_edited_by, last_edited_at: original?.last_edited_at }
   })
 }
-const entityArticles = computed<EntityArticle[]>(() => articlesWithAcceptedStamps(effectiveEntity.value.articles))
+const entityArticles = computed<EntityArticle[]>(() => {
+  const proposed = entityPendingProposal.value?.proposedChanges.articles
+  const accepted = fullData.value?.entity.articles
+  if (auth.isAdmin.value && getViewMode('entity') === 'proposed' &&
+      Array.isArray(proposed) && Array.isArray(accepted)) {
+    let index = 0
+    const merged: EntityArticle[] = []
+    for (const article of accepted as EntityArticle[]) {
+      if (article.is_private) merged.push(article)
+      else if (index < proposed.length) merged.push(proposed[index++])
+    }
+    return articlesWithAcceptedStamps(merged.concat(proposed.slice(index)))
+  }
+  return articlesWithAcceptedStamps(effectiveEntity.value.articles)
+})
 const displayedArticles = computed(() =>
   editingEntitySection.value === 'article' ? draftArticles.value : entityArticles.value
 )
@@ -975,7 +989,7 @@ function isEntityExpositionField(field: EntityFieldSchema): boolean {
 }
 
 function isPageExpositionField(field: EntityFieldSchema): boolean {
-  return ['name', 'short_description', 'secret_dm_notes'].includes(field.name)
+  return ['name', 'short_description'].includes(field.name)
 }
 
 const entityEditorBusy = computed(() =>
@@ -1089,7 +1103,7 @@ function startEditArticle(id?: string, event?: Event) {
     editingArticleId.value = id
   } else {
     editingArticleId.value = newArticleId()
-    draftArticles.value.push({ id: editingArticleId.value, title: '', body: '' })
+    draftArticles.value.push({ id: editingArticleId.value, title: '', body: '', is_private: false })
   }
   editingEntitySection.value = 'article'
   openSectionForEditing(event)
@@ -1574,7 +1588,10 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
         </template>
       <details v-for="(article, index) in displayedArticles" :key="article.id" class="collapsible detail-article-section main-content-article related-record" open>
         <summary class="inline-edit-heading related-record-heading">
-          <span class="collapsible-heading">{{ article.title || 'New article' }}</span>
+          <span class="collapsible-heading" :class="{ 'private-article-heading': article.is_private }">
+            {{ article.title || 'New article' }}
+            <span v-if="article.is_private" class="badge">Private</span>
+          </span>
           <EditButton
             v-if="canEditArticles"
             :label="`Edit ${article.title || 'article'}`"
@@ -1597,6 +1614,7 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
                 <div class="button-group">
                   <button type="button" class="secondary-button" :disabled="index === 0" @click="moveArticle(index, -1)">Move up</button>
                   <button type="button" class="secondary-button" :disabled="index === draftArticles.length - 1" @click="moveArticle(index, 1)">Move down</button>
+                  <label v-if="auth.isAdmin.value"><input v-model="article.is_private" type="checkbox" /> Private</label>
                   <button type="button" class="danger-button" @click="articleMarkedForRemoval = true">Remove article</button>
                 </div>
               </template>
