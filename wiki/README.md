@@ -62,6 +62,10 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
 - Detail pages group outgoing and bidirectional connections by related entity type. DMs see
   incoming-only connections in separate sections marked Incoming; players see only outgoing
   connections.
+- DMs manage class information in standard class articles. Character/class
+  connections show the level in their headings, while character core data shows
+  alphabetically aligned class names and levels. Only DMs edit class definitions
+  and character/class connections.
 
 ## Environment
 

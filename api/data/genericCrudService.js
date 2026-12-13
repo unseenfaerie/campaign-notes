@@ -129,6 +129,11 @@ function validateData(def, data, { partial = false } = {}) {
       throw new Error(`Invalid value for ${fieldName}: a nonempty string is required`);
     }
     assertValidType(fieldName, value, meta.type, meta.enum);
+    if (value !== null && value !== undefined &&
+        ((meta.integer && !Number.isInteger(value)) || (meta.min !== undefined && value < meta.min))) {
+      throw new Error(`Invalid value for ${fieldName}`);
+    }
+    if (meta.required && meta.integer && value === null) throw new Error(`Missing required field: ${fieldName}`);
     validated[fieldName] = value;
   }
 

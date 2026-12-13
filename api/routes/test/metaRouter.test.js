@@ -130,6 +130,8 @@ describe('metaRouter', () => {
             ['deities', 'CharacterDeity', { field: 'relationship_type' }],
             ['characters', 'CharacterOrganization', { field: 'role' }],
             ['organizations', 'CharacterOrganization', { field: 'role' }],
+            ['characters', 'CharacterClass', { field: 'level' }],
+            ['classes', 'CharacterClass', { field: 'level' }],
         ]) {
             const relation = res.body.relationsByEntityRoute[route].find((item) => item.relationName === name);
             expect(relation.heading).toEqual(heading);

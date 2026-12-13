@@ -164,6 +164,8 @@ function mapFieldDefs(fieldsObj) {
         };
 
         if (fieldDef.format) field.format = fieldDef.format;
+        if (fieldDef.integer) field.integer = true;
+        if (fieldDef.min !== undefined) field.min = fieldDef.min;
         if (fieldDef.enum) field.enum = [...getEnumValues(fieldDef.enum)];
         if (fieldDef.autoIncrement) field.autoIncrement = true;
         if (fieldDef.hidden) field.hidden = true;

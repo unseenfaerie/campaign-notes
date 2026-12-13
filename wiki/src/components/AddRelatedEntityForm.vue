@@ -260,7 +260,8 @@ watch(roleAnchor, resetFormValues)
           :id="`add-relation-field-${field.name}`"
           v-model="formValues[field.name]"
           type="number"
-          step="any"
+          :step="field.integer ? 1 : 'any'"
+          :min="field.min"
           :required="field.required"
         />
         <textarea

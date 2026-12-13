@@ -141,6 +141,42 @@ test('shows relationship heading fields once, preserves other facts, and follows
     assert.equal(proposed.editor.relationHeading('characters', { ...record, relationship: { relationship_type: '  ' } }, key), '')
 })
 
+test('shows alphabetically aligned classes and levels in relation headings', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const mage = {
+        id: 'mage', name: 'Magic User', relationship: { level: 4, visibility_direction: 'both' },
+    }
+    const fighter = { id: 'fighter', name: 'Fighter', relationship: { level: 5, visibility_direction: 'both' } }
+    const setup = {
+        sections: { outgoing: [['classes', [mage, fighter]]], incoming: [] },
+        schemas: [{ relatedRoute: 'classes', relatedEntityLabel: 'Classes', kind: 'relationship', heading: { field: 'level' },
+            fields: [{ name: 'level', type: 'number' }] }],
+    }
+    const { html } = await renderDetail(null, {}, [], setup, (editor) => {
+        editor.fullData.value.related = { classes: [mage, fighter] }
+    })
+    assert.match(html, /Fighter<\/a>.*?<span>\/<\/span><a[^>]*>Magic User<\/a>/)
+    assert.match(html, /<dt>Level<\/dt><dd>5\/4<\/dd>/)
+    assert.match(html, /Magic User<\/a>\s*<small>\s*\(Level 4\)/)
+    assert.match(html, /Fighter<\/a>\s*<small>\s*\(Level 5\)/)
+    assert.equal((html.match(/<dt>Level<\/dt>/g) ?? []).length, 1)
+})
+
+test('shows class levels from the class perspective without exposing locked records', async () => {
+    role = 'dm'
+    await auth.login('user', 'password')
+    const hero = { id: 'hero', name: 'Hero', relationship: { level: 4, visibility_direction: 'both' } }
+    const setup = {
+        sections: { outgoing: [['characters', [hero]]], incoming: [] },
+        schemas: [{ relatedRoute: 'characters', relatedEntityLabel: 'Characters', kind: 'relationship',
+            heading: { field: 'level' }, fields: [{ name: 'level', type: 'number' }] }],
+    }
+    const { html, editor } = await renderDetail(null, {}, [], setup, null, 'classes')
+    assert.match(html, /Hero<\/a>\s*<small>\s*\(Level 4\)/)
+    assert.equal(editor.relationHeading('characters', { ...hero, locked: true }, 'key'), '')
+})
+
 test('shows only field values from either perspective and retains editing of heading fields', async () => {
     role = 'dm'
     await auth.login('user', 'password')

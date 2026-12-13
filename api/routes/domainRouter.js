@@ -394,7 +394,7 @@ async function buildHistoryResults(targetIds, relationRows, targetById, members,
 function toHttpError(err) {
     const message = err && err.message ? err.message : 'Unexpected error';
 
-    if (/Unknown entity route|Unknown related route|Article parent does not exist/i.test(message)) {
+    if (/Unknown entity route|Unknown related route|Article parent does not exist|^Record not found$/i.test(message)) {
         return { status: 404, message };
     }
 
@@ -922,6 +922,7 @@ async function handleEntityProposal(req, res) {
         }
 
         const { entityName, entityDef, idField, idValue } = getEntityLookup(req.params);
+        if (entityName === 'Class') return res.status(403).json({ error: 'Classes can only be edited by a DM' });
         let record = await manifestCrudService.getOne(entityName, { [idField]: idValue });
         if (!record) {
             return res.status(404).json({ error: 'Record not found' });
@@ -1499,6 +1500,7 @@ router.post('/:entityRoute/:id/:relatedRoute/:relatedId/propose', async (req, re
         const { entityName, entityDef } = getEntityByRoute(req.params.entityRoute);
         const { relationName, relationDef, anchorMemberIndex } = getRequestedRelation(req);
 
+        if (relationName === 'CharacterClass') return res.status(403).json({ error: 'Class relationships can only be edited by a DM' });
         if (relationDef.kind === 'simple') {
             return res.status(400).json({ error: 'This relation type has no editable fields' });
         }

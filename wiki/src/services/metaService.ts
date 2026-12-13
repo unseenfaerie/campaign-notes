@@ -8,6 +8,8 @@ export type EntityFieldSchema = {
     primary: boolean
     ref?: string
     format?: string
+    integer?: boolean
+    min?: number
     autoIncrement?: boolean
     enum?: string[]
     hidden?: boolean

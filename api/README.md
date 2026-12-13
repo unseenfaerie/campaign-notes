@@ -57,6 +57,10 @@ cannot be determined reliably, so those stamps remain empty until edited.
 Migration 14 moves non-empty legacy secret DM notes into private `Secret DM
 Notes` articles and removes the old columns; empty or whitespace-only notes
 are discarded.
+Migration 15 removes the free-text character class and level fields. Back up
+the database and record any values needed before upgrading; create class
+relationships manually afterward. Pending proposals changing those fields must
+be resolved before migration.
 
 ## Configuration and authentication
 
@@ -110,6 +114,11 @@ loads associated records.
 
 Entity creation, updates, and deletion require a DM access token. Players can
 read and submit or amend proposals.
+
+Character/class relationships have a required positive integer `level` and
+are managed by DMs. Class information is stored in standard articles. Character
+core data derives class names and levels from visible relationships in
+alphabetical class order.
 
 Players can submit a proposal with `POST /api/:entityRoute/:id/propose` and
 amend their pending proposal with `PATCH` to the same route. Amendments merge

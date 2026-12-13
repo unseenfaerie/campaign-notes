@@ -19,6 +19,7 @@ const proposalMigration = require('../../migrations/002-audit-and-proposals');
 const articleMigration = require('../../migrations/012-entity-articles');
 const articleAuditMigration = require('../../migrations/013-article-audit');
 const articlePrivacyMigration = require('../../migrations/014-private-articles');
+const classMigration = require('../../migrations/015-classes');
 const domainRouter = require('../domainRouter');
 
 const app = express();
@@ -38,6 +39,7 @@ beforeAll(async () => {
     await articleMigration.up(db);
     await articleAuditMigration.up(db);
     await articlePrivacyMigration.up(db);
+    await classMigration.up(db);
 });
 
 beforeEach(async () => {
@@ -256,6 +258,7 @@ test('requires a summary and spell details on create, update and proposal', asyn
 test('requires a nonblank summary when creating every subject, but not an alias', async () => {
     const subjects = {
         characters: { player_character: false, deceased: false },
+        classes: {},
         deities: {},
         events: {},
         items: {},
@@ -284,6 +287,37 @@ test('requires a nonblank summary when creating every subject, but not an alias'
     expect((await request(app).patch('/api/characters/hero').send({ short_description: ' ' })).status).toBe(400);
     expect((await request(app).post('/api/characters/hero/propose').set('x-role', 'player')
         .send({ short_description: ' ' })).status).toBe(400);
+});
+
+test('stores class information in articles and keeps class relationships DM-managed', async () => {
+    expect((await request(app).post('/api/classes').send({
+        id: 'mage', name: 'Mage', is_public: true, short_description: 'A mage',
+    })).status).toBe(201);
+    expect((await request(app).patch('/api/classes/mage/articles').send([
+        { id: 'ability', title: 'Spellcasting', body: 'Class abilities' },
+    ])).status).toBe(200);
+    expect((await request(app).post('/api/classes/mage/propose').set('x-role', 'player')
+        .send({ name: 'Other' })).status).toBe(403);
+    for (const level of [0, -1, 1.5, null]) {
+        expect((await request(app).post('/api/characters/hero/classes')
+            .send({ id: 'mage', level })).status).toBe(400);
+    }
+    expect((await request(app).post('/api/characters/hero/classes')
+        .send({ id: 'mage', level: 2, visibility_direction: 'both' })).status).toBe(201);
+    const player = await request(app).get('/api/characters/hero/full').set('x-role', 'player');
+    expect(player.status).toBe(200);
+    const relation = player.body.related.classes[0];
+    expect(relation.relationship.level).toBe(2);
+    expect(relation.classBenefits).toBeUndefined();
+    expect(JSON.stringify(player.body)).not.toContain('Class abilities');
+    const classPage = await request(app).get('/api/classes/mage/full').set('x-role', 'player');
+    expect(classPage.body.entity.articles[0].body).toBe('Class abilities');
+    expect(classPage.body.entity.classContent).toBeUndefined();
+    expect((await request(app).post('/api/characters/hero/classes/mage/propose').set('x-role', 'player')
+        .send({ level: 3 })).status).toBe(403);
+    expect((await request(app).patch('/api/characters/hero/classes/mage').send({ visibility_direction: 'second_to_first' })).status).toBe(200);
+    const hidden = await request(app).get('/api/characters/hero/full').set('x-role', 'player');
+    expect(hidden.body.related.classes).toEqual([]);
 });
 
 test('creates from both sides and filters relations by their own direction', async () => {

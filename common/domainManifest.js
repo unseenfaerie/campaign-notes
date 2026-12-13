@@ -4,7 +4,7 @@
 const { getEnumValues } = require('./enums');
 
 const domainManifest = {
-    schemaVersion: 14,
+    schemaVersion: 15,
     entities: {
         Character: {
             table: 'characters',
@@ -18,8 +18,6 @@ const domainManifest = {
                 name: { type: 'string', required: true },
                 birthdate: { type: 'loreDate' },
                 ancestry: { type: 'string', enum: 'ancestry' },
-                class: { type: 'string' },
-                level: { type: 'string' },
                 alignment: { type: 'string', enum: 'alignment' },
                 strength: { type: 'number' },
                 dexterity: { type: 'number' },
@@ -30,6 +28,23 @@ const domainManifest = {
                 max_health: { type: 'number' },
                 retired: { type: 'boolean' },
                 deceased: { type: 'boolean', required: true },
+            },
+        },
+        Class: {
+            table: 'classes',
+            route: 'classes',
+            ui: { label: 'Classes', singularLabel: 'Class', navigation: true },
+            idField: 'id',
+            fields: {
+                id: { type: 'string', primary: true, required: true, format: 'slug' },
+                is_public: { type: 'boolean', required: true, hidden: true, access: { playerProposable: false } },
+                name: { type: 'string', required: true },
+                type: { type: 'string' },
+                hit_die: { type: 'string' },
+                requirements: { type: 'string' },
+                prime_requisites: { type: 'string' },
+                initial_weapon_proficiencies: { type: 'string' },
+                initial_nonweapon_proficiencies: { type: 'string' },
             },
         },
         Deity: {
@@ -145,6 +160,19 @@ const domainManifest = {
     },
 
     relations: {
+        CharacterClass: {
+            kind: 'relationship',
+            heading: { field: 'level' },
+            table: 'character_classes',
+            members: [
+                { entity: 'Character', key: 'character_id', route: 'classes' },
+                { entity: 'Class', key: 'class_id', route: 'characters' },
+            ],
+            keys: ['character_id', 'class_id'],
+            payload: {
+                level: { type: 'number', required: true, min: 1, integer: true, access: { playerProposable: false } },
+            },
+        },
         EventSequence: {
             kind: 'simple',
             heading: { labels: ['Next', 'Previous'] },

@@ -11,6 +11,7 @@ const characterDirectionMigration = require('../../migrations/011-character-rela
 const articleMigration = require('../../migrations/012-entity-articles');
 const articleAuditMigration = require('../../migrations/013-article-audit');
 const articlePrivacyMigration = require('../../migrations/014-private-articles');
+const classMigration = require('../../migrations/015-classes');
 
 function run(database, sql, params = []) {
     return new Promise((resolve, reject) => {
@@ -67,6 +68,27 @@ describe('MigrationService', () => {
             .rejects.toThrow('Cannot change an article parent ID');
         await run(database, `DELETE FROM places WHERE id = 'town'`);
         expect(await get(database, `SELECT count(*) AS count FROM entity_articles`)).toEqual({ count: 0 });
+    });
+
+    it('requires pending legacy class edits to be resolved before dropping the old fields', async () => {
+        for (const sql of buildAllCreateTableSql()) await run(database, sql);
+        await run(database, 'ALTER TABLE characters ADD COLUMN class TEXT');
+        await run(database, 'ALTER TABLE characters ADD COLUMN level TEXT');
+        await run(database, `CREATE TABLE edit_proposals (id INTEGER, resource_name TEXT, target_kind TEXT, status TEXT, proposed_changes TEXT)`);
+        await articleMigration.up(database);
+        await run(database, `INSERT INTO edit_proposals VALUES (7, 'Character', 'entity', 'pending', '{"class":"Fighter"}')`);
+        const service = new MigrationService(database, { expectedVersion: 15, migrations: [classMigration] });
+        await expect(service.applyLatest()).rejects.toThrow(/pending character class or level proposals.*7/);
+        await expect(get(database, 'SELECT class, level FROM characters LIMIT 1')).resolves.toBeNull();
+        await run(database, 'DELETE FROM edit_proposals');
+        await service.applyLatest();
+        await expect(get(database, 'SELECT class FROM characters')).rejects.toThrow();
+        expect(await get(database, "SELECT name FROM sqlite_master WHERE name = 'class_content'")).toBeNull();
+        await run(database, `INSERT INTO classes (id, name, is_public, short_description) VALUES ('mage', 'Mage', 1, 'Summary')`);
+        await run(database, `INSERT INTO entity_articles (id, entity_type, entity_id, title, body, position)
+            VALUES ('article', 'Class', 'mage', 'Title', 'Body', 0)`);
+        await run(database, `DELETE FROM classes WHERE id = 'mage'`);
+        expect(await get(database, `SELECT COUNT(*) AS count FROM entity_articles WHERE id = 'article'`)).toEqual({ count: 0 });
     });
 
     it('blocks migration while a pending proposal edits a removed field', async () => {

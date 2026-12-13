@@ -65,18 +65,39 @@ async function main() {
   const nowIso = new Date().toISOString();
   await seedUsers({ bcrypt, nowIso, runSql });
 
-  await runSql(`Inserting characters...`, `INSERT OR IGNORE INTO characters (id, player_character, is_public, name, birthdate, ancestry, class, level, alignment, strength, dexterity, constitution, intelligence, wisdom, charisma, max_health, retired, deceased, short_description) VALUES
-    ('alann-barnett', true, false, 'Alann Barnett', '0200190001_age-of-descent-default', 'human', 'Cleric', '4', 'neutral-good', 13, 8, 11, 10, 14, 11, 20, false, false, 'A lawful and strong-willed adventurer.'),
-    ('releas-neb', true, false, 'Releas Neb', '0200194001_age-of-descent-default', 'human', 'Magic User', '7', 'chaotic-good', 5, 14, 10, 18, 13, 9, 16, false, false, 'A clever and resourceful wizard.'),
-    ('orlaith-of-the-mosswood', true, false, 'Orlaith of the Mosswood', '0200197001_age-of-descent-default', 'human', 'Druid', '1', 'chaotic-neutral', 12, 15, 11, 9, 15, 9, 2, false, false, 'A burgeoning druid with knowledge of herbs.'),
-    ('djinn', true, false, 'Djinn Rat-Eater', '0200195001_age-of-descent-default', 'human', 'Assassin', '2', 'neutral-evil', 8, 18, 10, 4, 15, 10, 5, false, false, 'A deceptive and quick assassin.'),
-    ('apollonia-palleday', true, false, 'Apollonia Palleday', '0200198001_age-of-descent-default', 'human', 'Magic User', '5', 'neutral-good', 13, 8, 11, 18, 14, 11, 18, false, false, 'A bright and curious spellcaster.'),
-    ('durchir', true, false, 'Durchir', '0200187001_age-of-descent-default', 'half-elf', 'Fighter', '2', 'lawful-evil', 18, 10, 12, 15, 10, 11, 22, false, true, 'Durchir of the Angry Orchard, fallen hero.'),
-    ('cormac', true, false, 'Cormac', '0200193001_age-of-descent-default', 'half-elf', 'Thief/Illusionist', '5/4', 'chaotic-good', 9, 16, 7, 15, 14, 7, 15, false, false, 'A clever and nimble adventurer.'),
-    ('bert-verinwort', false, false, 'Bert Verinwort', '0200166001_age-of-descent-default', 'human', NULL, NULL, 'lawful-neutral', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, false, 'A local notable in Wavethorn.'),
-    ('sieg-ordoss', false, false, 'Sieg Ordoss', '0200163001_age-of-descent-default', 'human', NULL, NULL, 'lawful-neutral', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, true, 'A mysterious figure.'),
-    ('mildred-of-the-mosswood', false, false, 'Mildred of the Mosswood', '0200133001_age-of-descent-default', 'human', 'Druid', NULL, 'neutral-good', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, false, 'A wise old druid and herbal healer who lives in Lundgren.'),
-    ('gereg', false, false, 'Gereg', '0200179001_age-of-descent-default', 'human', 'Thief', '5', 'neutral-evil', NULL, NULL, NULL, NULL, NULL, NULL, 20, false, false, 'A resident of Wavethorn.');
+  await runSql(`Inserting characters...`, `INSERT OR IGNORE INTO characters (id, player_character, is_public, name, birthdate, ancestry, alignment, strength, dexterity, constitution, intelligence, wisdom, charisma, max_health, retired, deceased, short_description) VALUES
+    ('alann-barnett', true, false, 'Alann Barnett', '0200190001_age-of-descent-default', 'human', 'neutral-good', 13, 8, 11, 10, 14, 11, 20, false, false, 'A lawful and strong-willed adventurer.'),
+    ('releas-neb', true, false, 'Releas Neb', '0200194001_age-of-descent-default', 'human', 'chaotic-good', 5, 14, 10, 18, 13, 9, 16, false, false, 'A clever and resourceful wizard.'),
+    ('orlaith-of-the-mosswood', true, false, 'Orlaith of the Mosswood', '0200197001_age-of-descent-default', 'human', 'chaotic-neutral', 12, 15, 11, 9, 15, 9, 2, false, false, 'A burgeoning druid with knowledge of herbs.'),
+    ('djinn', true, false, 'Djinn Rat-Eater', '0200195001_age-of-descent-default', 'human', 'neutral-evil', 8, 18, 10, 4, 15, 10, 5, false, false, 'A deceptive and quick assassin.'),
+    ('apollonia-palleday', true, false, 'Apollonia Palleday', '0200198001_age-of-descent-default', 'human', 'neutral-good', 13, 8, 11, 18, 14, 11, 18, false, false, 'A bright and curious spellcaster.'),
+    ('durchir', true, false, 'Durchir', '0200187001_age-of-descent-default', 'half-elf', 'lawful-evil', 18, 10, 12, 15, 10, 11, 22, false, true, 'Durchir of the Angry Orchard, fallen hero.'),
+    ('cormac', true, false, 'Cormac', '0200193001_age-of-descent-default', 'half-elf', 'chaotic-good', 9, 16, 7, 15, 14, 7, 15, false, false, 'A clever and nimble adventurer.'),
+    ('bert-verinwort', false, false, 'Bert Verinwort', '0200166001_age-of-descent-default', 'human', 'lawful-neutral', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, false, 'A local notable in Wavethorn.'),
+    ('sieg-ordoss', false, false, 'Sieg Ordoss', '0200163001_age-of-descent-default', 'human', 'lawful-neutral', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, true, 'A mysterious figure.'),
+    ('mildred-of-the-mosswood', false, false, 'Mildred of the Mosswood', '0200133001_age-of-descent-default', 'human', 'neutral-good', NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, false, 'A wise old druid and herbal healer who lives in Lundgren.'),
+    ('gereg', false, false, 'Gereg', '0200179001_age-of-descent-default', 'human', 'neutral-evil', NULL, NULL, NULL, NULL, NULL, NULL, 20, false, false, 'A resident of Wavethorn.');
+  `);
+
+  await runSql(`Inserting classes...`, `INSERT OR IGNORE INTO classes (id, name, is_public, short_description) VALUES
+    ('cleric', 'Cleric', true, 'Cleric class.'),
+    ('magic-user', 'Magic User', true, 'Magic User class.'),
+    ('druid', 'Druid', true, 'Druid class.'),
+    ('assassin', 'Assassin', true, 'Assassin class.'),
+    ('fighter', 'Fighter', true, 'Fighter class.'),
+    ('thief', 'Thief', true, 'Thief class.'),
+    ('illusionist', 'Illusionist', true, 'Illusionist class.');
+  `);
+  await runSql(`Inserting character classes...`, `INSERT OR IGNORE INTO character_classes (character_id, class_id, level, visibility_direction) VALUES
+    ('alann-barnett', 'cleric', 4, 'both'),
+    ('releas-neb', 'magic-user', 7, 'both'),
+    ('orlaith-of-the-mosswood', 'druid', 1, 'both'),
+    ('djinn', 'assassin', 2, 'both'),
+    ('apollonia-palleday', 'magic-user', 5, 'both'),
+    ('durchir', 'fighter', 2, 'both'),
+    ('cormac', 'thief', 5, 'both'),
+    ('cormac', 'illusionist', 4, 'both'),
+    ('gereg', 'thief', 5, 'both');
   `);
 
   await runSql(`Inserting characters articles...`, `INSERT OR IGNORE INTO entity_articles (id, entity_type, entity_id, title, body, position) VALUES

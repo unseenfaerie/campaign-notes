@@ -213,6 +213,12 @@ const entityFactsData = computed(() =>
 )
 
 const hasEntityFacts = computed(() => Object.keys(entityFactsData.value).length > 0)
+const characterClasses = computed(() => {
+  if (props.entityRoute !== 'characters') return []
+  return (fullData.value?.related.classes ?? [])
+    .filter((record) => !record.locked && Object.keys(relationPayload(record)).length > 0)
+    .sort((a, b) => relatedRecordLabel(a).localeCompare(relatedRecordLabel(b)))
+})
 const orderedRelationGroups = computed(() => {
   const roles = props.entityRoute === 'places'
     ? [{ label: 'Parent', anchor: 0 }, { label: 'Children', anchor: 1 }]
@@ -422,6 +428,9 @@ function relationHeading(relatedRoute: string, record: DomainEntity, viewKey: st
   if (record.locked) return ''
   const field = schema.fields.find((item) => item.name === heading.field && !item.hidden && (!item.dmOnly || auth.isAdmin.value))
   const value = payload[heading.field]
+  if (field && field.type === 'number' && typeof value === 'number' && Number.isFinite(value)) {
+    return `${field.label || prettyFieldName(field.name)} ${value}`
+  }
   if (!field || typeof value !== 'string' || !value.trim()) return ''
   return field.enum ? prettyEnumValue(value.trim()) : titleCaseLabel(value.trim())
 }
@@ -1001,6 +1010,7 @@ function expositoryFieldEntries(data: DomainEntity, fields?: EntityFieldSchema[]
 function canEditEntityField(field: EntityFieldSchema): boolean {
   const proposal = entityPendingProposal.value
   return !field.primary &&
+    (props.entityRoute !== 'classes' || auth.isAdmin.value) &&
     (auth.isAdmin.value || Boolean(field.proposable)) &&
     (!proposal || (!auth.isAdmin.value && isProposalAuthor(proposal)))
 }
@@ -1464,12 +1474,18 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           <p v-if="saveError" class="status-card error" role="alert">{{ saveError }}</p>
         </form>
           <FieldList
-            v-else-if="hasEntityFacts || orderedRelationGroups.some((group) => group.records.length)"
+            v-else-if="hasEntityFacts || characterClasses.length || orderedRelationGroups.some((group) => group.records.length)"
             :data="entityFactsData"
             :fields="entityFactsFields"
             empty-message="No entity fields are available."
           >
             <template #after-fields>
+              <template v-if="characterClasses.length">
+                <dt>Class</dt>
+                <dd><template v-for="(record, index) in characterClasses" :key="String(record.id)"><span v-if="index">/</span><RouterLink :to="{ name: 'entity-detail', params: { entityRoute: 'classes', id: relatedRecordId(record) } }">{{ relatedRecordLabel(record) }}</RouterLink></template></dd>
+                <dt>Level</dt>
+                <dd>{{ characterClasses.map((record) => relationPayload(record).level).join('/') }}</dd>
+              </template>
               <template v-for="group in orderedRelationGroups" :key="group.label">
                 <template v-if="group.records.length">
                 <dt>{{ group.label }}</dt>
@@ -1831,7 +1847,8 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
                   :id="`edit-relation-${group.key}-${relatedRoute}-${index}-${field.name}`"
                   v-model="relationEditValues[field.name]"
                   type="number"
-                  step="any"
+                  :step="field.integer ? 1 : 'any'"
+                  :min="field.min"
                   :required="field.required"
                 />
                 <textarea
