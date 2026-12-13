@@ -58,40 +58,6 @@ Migration 14 moves non-empty legacy secret DM notes into private `Secret DM
 Notes` articles and removes the old columns; empty or whitespace-only notes
 are discarded.
 
-## Offline campaign export
-
-Create a multi-page offline wiki:
-
-```bash
-npm --workspace api run export:wiki -- /absolute/path/campaign-wiki
-```
-
-The destination must not already exist. Open `index.html` inside the generated
-folder and keep the entire folder together when transferring it. Category
-indexes are paginated and each entry and post has its own page, so the iPad
-does not have to load the entire campaign at once. All links and styling are
-local; no JavaScript, server, or internet connection is needed after export.
-The best way to open a folder of linked HTML files on iOS 9 depends on the
-installed apps: some document previews do not follow local links. Test the
-transferred folder in an app that can browse local HTML files.
-
-Create a self-contained HTML snapshot from the configured database:
-
-```bash
-npm --workspace api run export -- /absolute/path/campaign.html
-```
-
-To select a database or backup, add its path after the output path. The source
-database must already use the current schema.
-
-The export includes campaign entities, aliases, relationships and history, and
-posts with author names. It excludes accounts, sessions, proposals, and audit
-records. It is a read-only snapshot, not a backup, and must be regenerated to
-include later changes.
-
-Entity articles can be marked Private by a DM. Private articles are visible only
-to DMs in the wiki, but are included in these DM exports.
-
 ## Configuration and authentication
 
 For local development, create `.env` from the checked-in
