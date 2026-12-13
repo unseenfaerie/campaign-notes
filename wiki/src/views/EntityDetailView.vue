@@ -186,13 +186,12 @@ const entityExpositoryFields = computed(() =>
   expositoryFieldEntries(effectiveEntity.value, entitySchema.value?.fields)
 )
 
-const entityShortDescriptionFields = computed(() =>
-  entityExpositoryFields.value.filter((field) => field.name === 'short_description')
-)
+const entityShortDescription = computed(() => {
+  const value = effectiveEntity.value.short_description
+  return typeof value === 'string' && value.trim() ? value : ''
+})
 
-const entityExpositionFields = computed(() =>
-  entityExpositoryFields.value.filter((field) => field.name !== 'short_description')
-)
+const entityExpositionFields = entityExpositoryFields
 
 const visibleEntityExpositionFields = computed(() =>
   entityExpositionFields.value.filter((field) =>
@@ -207,6 +206,7 @@ const entityFactsData = computed(() =>
         !entitySchema.value?.fields.some((field) => field.name === key && field.hidden) &&
         key !== 'articles' &&
         key !== 'name' &&
+        key !== 'short_description' &&
         !entitySchema.value?.fields.some((field) => field.name === key && field.expository)
     )
   )
@@ -231,6 +231,7 @@ const entityFactsFields = computed(() =>
     (field) =>
       !field.hidden &&
       field.name !== 'name' &&
+      field.name !== 'short_description' &&
       !field.expository
   )
 )
@@ -1005,7 +1006,7 @@ function canEditEntityField(field: EntityFieldSchema): boolean {
 }
 
 function isEntityExpositionField(field: EntityFieldSchema): boolean {
-  return field.name === 'name' || Boolean(field.expository)
+  return isPageExpositionField(field) || Boolean(field.expository)
 }
 
 function isPageExpositionField(field: EntityFieldSchema): boolean {
@@ -1491,12 +1492,8 @@ watch(() => [props.entityRoute, props.id], () => loadDetail())
           <LastEditedStamp :by="(fullData.entity as any).last_edited_by" :at="(fullData.entity as any).last_edited_at" />
         </div>
         <div ref="entityDetailContent" class="entity-detail-content">
-          <div v-if="entityExpositoryFields.length > 0 || canEditEntityExposition || editingEntitySection === 'exposition'" class="entity-long-description">
-            <template v-for="field in entityShortDescriptionFields" :key="field.name">
-              <template v-if="editingEntitySection !== 'exposition' || !editFields.some((entry) => entry.name === field.name)">
-                <p class="entity-short-description"><LinkifiedText :text="field.value" /></p>
-              </template>
-            </template>
+          <div v-if="entityShortDescription || entityExpositoryFields.length > 0 || canEditEntityExposition || editingEntitySection === 'exposition'" class="entity-long-description">
+            <p v-if="entityShortDescription && (editingEntitySection !== 'exposition' || !editFields.some((entry) => entry.name === 'short_description'))" class="entity-short-description"><LinkifiedText :text="entityShortDescription" /></p>
             <form v-if="editingEntitySection === 'exposition'" class="entity-form entity-exposition-form" @submit.prevent="saveEdit">
               <fieldset class="inline-editor-fields" :disabled="saving">
                 <template v-for="field in editFields" :key="field.name">

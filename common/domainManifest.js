@@ -30,7 +30,6 @@ const domainManifest = {
                 max_health: { type: 'number' },
                 retired: { type: 'boolean' },
                 deceased: { type: 'boolean', required: true },
-                short_description: { type: 'string', required: true, expository: true },
             },
         },
         Deity: {
@@ -43,7 +42,6 @@ const domainManifest = {
                 is_public: { type: 'boolean', required: true, hidden: true, access: { playerProposable: false } },
                 name: { type: 'string', required: true },
                 alignment: { type: 'string', enum: 'alignment' },
-                short_description: { type: 'string', required: true, expository: true },
             },
         },
         Event: {
@@ -58,7 +56,6 @@ const domainManifest = {
                 real_world_date: { type: 'realDate' },
                 in_game_time_start: { type: 'loreDate' },
                 in_game_time_end: { type: 'loreDate' },
-                short_description: { type: 'string', required: true, expository: true },
             },
         },
         Item: {
@@ -70,7 +67,6 @@ const domainManifest = {
                 id: { type: 'string', primary: true, required: true, format: 'slug' },
                 is_public: { type: 'boolean', required: true, hidden: true, access: { playerProposable: false } },
                 name: { type: 'string', required: true },
-                short_description: { type: 'string', required: true, expository: true },
             },
         },
         Organization: {
@@ -85,7 +81,6 @@ const domainManifest = {
                 type: { type: 'string', required: true, enum: 'organizationType' },
                 established: { type: 'loreDate' },
                 disbanded: { type: 'loreDate' },
-                short_description: { type: 'string', required: true, expository: true },
             },
         },
         Place: {
@@ -98,7 +93,6 @@ const domainManifest = {
                 is_public: { type: 'boolean', required: true, hidden: true, access: { playerProposable: false } },
                 name: { type: 'string', required: true },
                 type: { type: 'string', required: true, enum: 'placeType' },
-                short_description: { type: 'string', required: true, expository: true },
             },
         },
         Spell: {
@@ -118,7 +112,6 @@ const domainManifest = {
                 components: { type: 'string' },
                 materials: { type: 'string' },
                 duration: { type: 'string' },
-                short_description: { type: 'string', required: true, expository: true },
                 details: { type: 'string', required: true, expository: true },
             },
         },
@@ -131,7 +124,6 @@ const domainManifest = {
                 id: { type: 'string', primary: true, required: true, format: 'slug' },
                 is_public: { type: 'boolean', required: true, hidden: true, access: { playerProposable: false } },
                 name: { type: 'string', required: true },
-                short_description: { type: 'string', required: true, expository: true },
             },
         },
         Alias: {
@@ -342,6 +334,12 @@ const domainManifest = {
         },
     },
 };
+
+for (const [name, entity] of Object.entries(domainManifest.entities)) {
+    if (name !== 'Alias') {
+        entity.fields.short_description = { type: 'string', required: true };
+    }
+}
 
 // Direction is stored relative to the stable order of the relation's member keys.
 for (const relation of Object.values(domainManifest.relations)) {

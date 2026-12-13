@@ -49,7 +49,7 @@ const nameField = computed(() => {
 })
 
 function isLongTextField(field: EntityFieldSchema): boolean {
-  return field.type === 'string' && !!field.expository
+  return field.type === 'string' && (field.name === 'short_description' || !!field.expository)
 }
 
 function slugify(value: string): string {

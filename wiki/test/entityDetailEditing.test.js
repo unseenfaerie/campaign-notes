@@ -8,6 +8,7 @@ import { createServer } from 'vite'
 
 let server
 let EntityDetailView
+let EntityCreateView
 let auth
 let getAliases
 let role = 'dm'
@@ -22,7 +23,7 @@ const fields = [
     { name: 'id', type: 'string', primary: true, required: true },
     { name: 'name', type: 'string', required: true, proposable: true },
     { name: 'type', type: 'string', proposable: true },
-    { name: 'short_description', type: 'string', required: true, expository: true, proposable: true },
+    { name: 'short_description', type: 'string', required: true, proposable: true },
     { name: 'details', type: 'string', required: true, expository: true, proposable: true },
 ]
 const entity = { id: 'hero', name: 'Hero', type: 'Warrior', short_description: 'A hero', details: '' }
@@ -54,6 +55,7 @@ before(async () => {
         appType: 'custom',
     })
     EntityDetailView = (await server.ssrLoadModule('/src/views/EntityDetailView.vue')).default
+    EntityCreateView = (await server.ssrLoadModule('/src/views/EntityCreateView.vue')).default
     auth = (await server.ssrLoadModule('/src/stores/auth.ts')).useAuthStore()
     getAliases = (await server.ssrLoadModule('/src/services/domainService.ts')).getAliases
 })
@@ -301,6 +303,7 @@ test('edits spell details separately from page exposition', async () => {
     const values = { details: 'Spell details' }
     const { html } = await renderDetail(null, values)
     assert.match(html, /class="entity-short-description"[^>]*>.*?A hero/s)
+    assert.doesNotMatch(html, /<dt>Short Description<\/dt>/)
     assert.match(html, /class="entity-detail-content">.*?class="entity-short-description".*?Details/s)
     assert.match(html, /class="collapsible-heading">Details<\/span>.*?aria-label="Edit Details".*?Spell details/s)
 
@@ -320,6 +323,28 @@ test('edits spell details separately from page exposition', async () => {
     const player = await renderDetail(null, values)
     assert.match(player.html, /Spell details/)
     assert.doesNotMatch(player.html, /DM secret|Secret Dm Notes/)
+})
+
+test('renders the required entity summary as a textarea in the creation form', async () => {
+    let form
+    const component = {
+        ...EntityCreateView,
+        setup(props, context) {
+            form = EntityCreateView.setup(props, context)
+            form.loading.value = false
+            form.schema.value = { name: 'Character', singularLabel: 'Character', fields }
+            form.formValues.value = { id: 'hero', name: 'Hero', short_description: '  ', details: 'Details' }
+            return form
+        },
+    }
+    const router = createRouter({ history: createMemoryHistory(), routes: [] })
+    const app = createSSRApp({ render: () => h(component, { entityRoute: 'characters' }) })
+    app.use(router)
+    const html = await renderToString(app)
+    assert.match(html, /<textarea[^>]*id="create-field-short_description"[^>]*required/)
+    assert.throws(() => form.buildPayload(), /Short Description is required/)
+    form.formValues.value.short_description = ' A hero '
+    assert.equal(form.buildPayload().short_description, 'A hero')
 })
 
 test('expands and collapses all exposition sections and related records', async () => {
@@ -724,5 +749,6 @@ test('groups name with exposition and saves or proposes both without including c
         const core = await renderDetail('core')
         assert.match(core.html, /id="edit-field-type"/)
         assert.doesNotMatch(core.html, /id="edit-field-name"/)
+        assert.doesNotMatch(core.html, /id="edit-field-short_description"/)
     }
 })

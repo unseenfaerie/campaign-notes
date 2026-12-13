@@ -26,8 +26,8 @@ Vue 3 + TypeScript frontend for browsing manifest-driven campaign data from the 
   Spell details have a separate pencil. Players can keep amending their own
   pending entity proposal until it is reviewed; restoring all proposed fields
   to their accepted values withdraws the proposal.
-- Expository fields other than the short description appear in expanded,
-  collapsible article sections beneath the short description. On wider screens,
+- Expository fields appear in expanded, collapsible article sections beneath
+  the required short description. On wider screens,
   articles flow alongside core data and use the full width below it.
 - DMs can add or remove aliases in the name editor. Alias changes are saved
   with the form; if a save partially fails, already saved changes are retained.

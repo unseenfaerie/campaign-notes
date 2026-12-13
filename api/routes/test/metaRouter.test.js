@@ -203,19 +203,22 @@ describe('metaRouter', () => {
         expect(birthdateField.type).toBe('loreDate');
     });
 
-    it('exposes expository fields for dedicated detail-page presentation', async () => {
+    it('exposes a required summary for every entity except aliases', async () => {
         const res = await request(app)
             .get('/api/meta')
             .set('Authorization', bearerToken());
 
         expect(res.status).toBe(200);
 
-        const character = res.body.entities.find((entity) => entity.route === 'characters');
-        const shortDescription = character.fields.find((field) => field.name === 'short_description');
-        const longExplanation = character.fields.find((field) => field.name === 'long_explanation');
-
-        expect(shortDescription.expository).toBe(true);
-        expect(longExplanation).toBeUndefined();
+        for (const entity of res.body.entities) {
+            const shortDescription = entity.fields.find((field) => field.name === 'short_description');
+            if (entity.name === 'Alias') {
+                expect(shortDescription).toBeUndefined();
+            } else {
+                expect(shortDescription).toMatchObject({ type: 'string', required: true });
+                expect(shortDescription.expository).toBeUndefined();
+            }
+        }
     });
 
     it('does not expose the retired secret notes field in entity schemas', async () => {

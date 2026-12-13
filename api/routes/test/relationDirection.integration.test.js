@@ -253,6 +253,39 @@ test('requires a summary and spell details on create, update and proposal', asyn
         .send({ short_description: '' })).status).toBe(400);
 });
 
+test('requires a nonblank summary when creating every subject, but not an alias', async () => {
+    const subjects = {
+        characters: { player_character: false, deceased: false },
+        deities: {},
+        events: {},
+        items: {},
+        organizations: { type: 'guild' },
+        places: { type: 'town' },
+        spells: { details: 'Rules' },
+        spheres: {},
+    };
+    expect(Object.keys(subjects).sort()).toEqual(
+        Object.entries(domainManifest.entities).filter(([name]) => name !== 'Alias').map(([, def]) => def.route).sort()
+    );
+    for (const [route, extra] of Object.entries(subjects)) {
+        const payload = { id: 'new-subject', name: 'New subject', is_public: true, ...extra };
+        for (const summary of [undefined, null, '', '  ']) {
+            const response = await request(app).post(`/api/${route}`).send({ ...payload, short_description: summary });
+            expect(response.status).toBe(400);
+        }
+        const response = await request(app).post(`/api/${route}`).send({ ...payload, short_description: 'A summary' });
+        expect(response.status).toBe(201);
+        expect(response.body.short_description).toBe('A summary');
+    }
+
+    expect((await request(app).post('/api/aliases').send({
+        is_public: true, entity_type: 'character', entity_id: 'hero', alias: 'A name',
+    })).status).toBe(201);
+    expect((await request(app).patch('/api/characters/hero').send({ short_description: ' ' })).status).toBe(400);
+    expect((await request(app).post('/api/characters/hero/propose').set('x-role', 'player')
+        .send({ short_description: ' ' })).status).toBe(400);
+});
+
 test('creates from both sides and filters relations by their own direction', async () => {
     const first = await request(app).post('/api/characters/hero/places').send({
         id: 'village', short_description: 'Hero visited',
